@@ -6,19 +6,28 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.db.AppDatabase
 import com.example.data.model.AdminConfigEntity
+import com.example.data.model.BulkUploadResult
+import com.example.data.model.DemoVendorData
 import com.example.data.model.DrinkEntity
 import com.example.data.model.HouseholdEntity
 import com.example.data.model.MealEntity
 import com.example.data.model.MealExclusionEntity
 import com.example.data.model.MealHistoryEntity
 import com.example.data.model.MealSlotEntity
+import com.example.data.model.NotificationEntity
 import com.example.data.model.PantryItemEntity
 import com.example.data.model.PepperSoupEntity
 import com.example.data.model.ProteinEntity
 import com.example.data.model.ShoppingListItemEntity
+import com.example.data.model.ShoppingRequestEntity
+import com.example.data.model.ShoppingRequestItemEntity
 import com.example.data.model.SoupEntity
 import com.example.data.model.SwallowEntity
 import com.example.data.model.UserPreferenceEntity
+import com.example.data.model.VendorEntity
+import com.example.data.model.VendorInventoryEntity
+import com.example.data.model.VendorItemMatch
+import com.example.data.model.VendorMatchResult
 import com.example.data.model.WeeklyPlanEntity
 import com.example.data.repository.MealRepository
 import com.example.service.GeminiService
@@ -35,6 +44,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+enum class UserRole {
+    HOME,
+    VENDOR,
+    ADMIN
+}
+
 enum class AppScreen {
     SPLASH,
     GOOGLE_SIGNIN_PROMPT,
@@ -48,7 +63,11 @@ enum class AppScreen {
     ADMIN_DASHBOARD,
     ADMIN_SETTINGS,
     MEAL_HISTORY,
-    KITCHEN_TV
+    KITCHEN_TV,
+    VENDOR_DASHBOARD,
+    VENDOR_MARKETPLACE,
+    ORDER_TRACKING,
+    NOTIFICATIONS
 }
 
 class MealPlannerViewModel(application: Application) : AndroidViewModel(application) {
@@ -282,7 +301,18 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun finishSplash() {
-        currentScreen.value = AppScreen.GOOGLE_SIGNIN_PROMPT
+        val auth = GoogleAuthService.authState.value
+        if (auth.isLoggedIn) {
+            // User remains signed in continuously across app launches
+            if (_hasCompletedOnboarding.value) {
+                currentScreen.value = AppScreen.HOME
+            } else {
+                currentScreen.value = AppScreen.ONBOARDING_PROFILE
+            }
+            triggerAutoSyncIfNeeded()
+        } else {
+            currentScreen.value = AppScreen.GOOGLE_SIGNIN_PROMPT
+        }
     }
 
     fun finishGoogleSignInPrompt(
@@ -538,6 +568,14 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    fun updatePantryItem(item: PantryItemEntity) {
+        viewModelScope.launch {
+            repository.updatePantryItem(item)
+            statusMessage.value = "Updated ${item.name} in kitchen foodstuff!"
+            triggerAutoSyncIfNeeded()
+        }
+    }
+
     fun deletePantryItem(id: String) {
         viewModelScope.launch {
             repository.deletePantryItem(id)
@@ -767,6 +805,251 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
             } else {
                 statusMessage.value = "Restore: ${result.exceptionOrNull()?.message ?: "Check sheet permissions"}"
             }
+        }
+    }
+
+    // ==========================================
+    // VENDOR MARKETPLACE & DEMO VENDOR OPERATIONS
+    // ==========================================
+
+    val currentRole = MutableStateFlow(UserRole.HOME)
+    val currentVendor = MutableStateFlow<VendorEntity?>(null)
+
+    val activeVendors: StateFlow<List<VendorEntity>> = repository.activeVendors
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allVendors: StateFlow<List<VendorEntity>> = repository.allVendors
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val vendorInventory: StateFlow<List<VendorInventoryEntity>> = currentVendor
+        .flatMapLatest { vendor ->
+            if (vendor != null) repository.getInventoryForVendor(vendor.id) else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val vendorRequests: StateFlow<List<ShoppingRequestEntity>> = currentVendor
+        .flatMapLatest { vendor ->
+            if (vendor != null) repository.getRequestsForVendor(vendor.id) else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val userRequests: StateFlow<List<ShoppingRequestEntity>> = repository.getRequestsForUser("USER-DEFAULT")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val notifications: StateFlow<List<NotificationEntity>> = repository.getNotificationsForUser("USER-DEFAULT")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val unreadNotificationCount: StateFlow<Int> = repository.getUnreadNotificationsCount("USER-DEFAULT")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val marketplaceMatches = MutableStateFlow<List<VendorMatchResult>>(emptyList())
+    val isMatchingVendors = MutableStateFlow(false)
+    val bulkUploadResult = MutableStateFlow<BulkUploadResult?>(null)
+
+    fun loginAsDemoVendor() {
+        loginAsDemoVendorById(DemoVendorData.DEMO_VENDOR_1_ID)
+    }
+
+    fun loginAsDemoVendorById(vendorId: String) {
+        viewModelScope.launch {
+            var vendor = repository.getVendorById(vendorId)
+            if (vendor == null) {
+                val defaultDemo = DemoVendorData.ALL_DEMO_VENDORS.firstOrNull { it.id == vendorId } ?: DemoVendorData.DEMO_VENDOR_1
+                repository.saveVendor(defaultDemo)
+                vendor = defaultDemo
+            }
+            currentVendor.value = vendor
+            currentRole.value = UserRole.VENDOR
+            currentScreen.value = AppScreen.VENDOR_DASHBOARD
+            statusMessage.value = "Logged in as ${vendor.businessName} (DEMO ACCOUNT)"
+        }
+    }
+
+    fun switchToShopperMode() {
+        currentRole.value = UserRole.HOME
+        currentScreen.value = AppScreen.HOME
+    }
+
+    fun switchToVendorMode() {
+        if (currentVendor.value == null) {
+            loginAsDemoVendor()
+        } else {
+            currentRole.value = UserRole.VENDOR
+            currentScreen.value = AppScreen.VENDOR_DASHBOARD
+        }
+    }
+
+    fun refreshMarketplaceMatches() {
+        viewModelScope.launch {
+            isMatchingVendors.value = true
+            val matches = repository.matchVendorsForShoppingList(shoppingList.value)
+            marketplaceMatches.value = matches
+            isMatchingVendors.value = false
+        }
+    }
+
+    fun submitShoppingRequest(
+        vendor: VendorEntity,
+        matchedItems: List<VendorItemMatch>,
+        fulfillmentType: String,
+        deliveryAddress: String,
+        customerPhone: String,
+        notes: String,
+        onSuccess: (ShoppingRequestEntity) -> Unit
+    ) {
+        viewModelScope.launch {
+            val householdName = currentHousehold.value?.name ?: "My Household"
+            val request = repository.createShoppingRequest(
+                userId = "USER-DEFAULT",
+                householdName = householdName,
+                vendor = vendor,
+                matchedItems = matchedItems,
+                fulfillmentType = fulfillmentType,
+                deliveryAddress = deliveryAddress,
+                customerPhone = customerPhone,
+                notes = notes
+            )
+            statusMessage.value = "Shopping request sent to ${vendor.businessName}!"
+            onSuccess(request)
+        }
+    }
+
+    fun switchRole(role: UserRole) {
+        currentRole.value = role
+        if (role == UserRole.VENDOR) {
+            if (currentVendor.value == null) {
+                loginAsDemoVendor()
+            } else {
+                currentScreen.value = AppScreen.VENDOR_DASHBOARD
+            }
+        } else {
+            currentScreen.value = AppScreen.HOME
+        }
+    }
+
+    fun submitShoppingRequest(
+        vendorId: String,
+        itemsSummary: String,
+        totalEstimatedPrice: Double
+    ) {
+        viewModelScope.launch {
+            val vendor = repository.getVendorById(vendorId) ?: repository.getVendorById(DemoVendorData.DEMO_VENDOR_1_ID)
+            if (vendor != null) {
+                val householdName = currentHousehold.value?.name ?: "My Household"
+                repository.createShoppingRequest(
+                    userId = "USER-DEFAULT",
+                    householdName = householdName,
+                    vendor = vendor,
+                    matchedItems = emptyList(),
+                    fulfillmentType = "PICKUP",
+                    deliveryAddress = "",
+                    customerPhone = "",
+                    notes = itemsSummary
+                )
+                statusMessage.value = "Shopping request submitted to ${vendor.businessName}!"
+            }
+        }
+    }
+
+    fun acceptOrder(requestId: String) {
+        viewModelScope.launch {
+            repository.updateRequestStatusWithNotifications(requestId, "ACCEPTED")
+            statusMessage.value = "Shopping request accepted! Ready for preparation."
+        }
+    }
+
+    fun rejectOrder(requestId: String, reason: String) {
+        viewModelScope.launch {
+            repository.updateRequestStatusWithNotifications(requestId, "REJECTED", reason)
+            statusMessage.value = "Shopping request rejected: $reason"
+        }
+    }
+
+    fun updateOrderStatus(requestId: String, newStatus: String) {
+        viewModelScope.launch {
+            repository.updateRequestStatusWithNotifications(requestId, newStatus)
+            statusMessage.value = "Order status updated to $newStatus"
+        }
+    }
+
+    fun updateOrderStatusDetailed(
+        requestId: String,
+        newStatus: String,
+        rejectionReason: String? = null,
+        dispatchName: String = "",
+        dispatchPhone: String = "",
+        dispatchReference: String = ""
+    ) {
+        viewModelScope.launch {
+            repository.updateRequestStatusWithNotifications(
+                requestId = requestId,
+                newStatus = newStatus,
+                rejectionReason = rejectionReason,
+                dispatchName = dispatchName,
+                dispatchPhone = dispatchPhone,
+                dispatchReference = dispatchReference
+            )
+            statusMessage.value = "Order updated: $newStatus"
+        }
+    }
+
+    fun revalidateOrder(requestId: String, onResult: (hasChanged: Boolean, messages: List<String>) -> Unit) {
+        viewModelScope.launch {
+            val res = repository.revalidateOrderPricesAndInventory(requestId)
+            onResult(res.first, res.second)
+        }
+    }
+
+    fun markNotificationRead(id: String) {
+        viewModelScope.launch {
+            repository.markNotificationAsRead(id)
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        viewModelScope.launch {
+            repository.markAllNotificationsAsRead("USER-DEFAULT")
+            statusMessage.value = "All notifications marked as read."
+        }
+    }
+
+    fun saveVendorInventoryItem(item: VendorInventoryEntity) {
+        viewModelScope.launch {
+            repository.saveVendorInventoryItem(item)
+            statusMessage.value = "Inventory updated for ${item.productName}"
+        }
+    }
+
+    fun deleteVendorInventoryItem(id: String) {
+        viewModelScope.launch {
+            repository.deleteVendorInventoryItem(id)
+            statusMessage.value = "Product removed from vendor catalog."
+        }
+    }
+
+    fun uploadVendorCsv(csvContent: String) {
+        val vendor = currentVendor.value ?: return
+        viewModelScope.launch {
+            val result = repository.parseAndBatchUploadInventory(vendor.id, csvContent)
+            bulkUploadResult.value = result
+            if (result.validRows > 0) {
+                statusMessage.value = "Batch uploaded ${result.validRows} products successfully!"
+            }
+        }
+    }
+
+    fun clearBulkUploadResult() {
+        bulkUploadResult.value = null
+    }
+
+    fun resetDemoData(onComplete: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val success = repository.resetDemoData()
+            currentVendor.value = repository.getVendorById(DemoVendorData.DEMO_VENDOR_1_ID)
+            statusMessage.value = "Demo vendor inventory, demo requests and demo orders have been reset!"
+            onComplete(success)
         }
     }
 }

@@ -18,6 +18,7 @@ data class GoogleAccountState(
     val spreadsheetId: String = "",
     val spreadsheetTitle: String = "Nigerian Smart Meal Planner Database",
     val spreadsheetUrl: String = "",
+    val driveUrl: String = "",
     val isYouTubeConnected: Boolean = false,
     val youtubeChannelName: String = "",
     val isAutoSyncEnabled: Boolean = true,
@@ -36,6 +37,7 @@ object GoogleAuthService {
     private const val KEY_SPREADSHEET_ID = "spreadsheet_id"
     private const val KEY_SPREADSHEET_TITLE = "spreadsheet_title"
     private const val KEY_SPREADSHEET_URL = "spreadsheet_url"
+    private const val KEY_DRIVE_URL = "drive_url"
     private const val KEY_YOUTUBE_CONNECTED = "youtube_connected"
     private const val KEY_YOUTUBE_CHANNEL = "youtube_channel"
     private const val KEY_AUTO_SYNC = "auto_sync_enabled"
@@ -69,6 +71,7 @@ object GoogleAuthService {
         val sheetId = p.getString(KEY_SPREADSHEET_ID, "") ?: ""
         val sheetTitle = p.getString(KEY_SPREADSHEET_TITLE, DEFAULT_SPREADSHEET_NAME) ?: DEFAULT_SPREADSHEET_NAME
         val sheetUrl = p.getString(KEY_SPREADSHEET_URL, "") ?: ""
+        val driveUrl = p.getString(KEY_DRIVE_URL, if (sheetId.isNotBlank()) "https://drive.google.com/file/d/$sheetId/view" else "") ?: ""
         val ytConnected = p.getBoolean(KEY_YOUTUBE_CONNECTED, false)
         val ytChannel = p.getString(KEY_YOUTUBE_CHANNEL, "") ?: ""
         val autoSync = p.getBoolean(KEY_AUTO_SYNC, true)
@@ -84,6 +87,7 @@ object GoogleAuthService {
             spreadsheetId = sheetId,
             spreadsheetTitle = sheetTitle,
             spreadsheetUrl = sheetUrl,
+            driveUrl = driveUrl,
             isYouTubeConnected = ytConnected,
             youtubeChannelName = ytChannel,
             isAutoSyncEnabled = autoSync,
@@ -102,6 +106,7 @@ object GoogleAuthService {
             if (_authState.value.spreadsheetId.isNotBlank()) _authState.value.spreadsheetId else "1NigeriaMealPlannerDatabase_${System.currentTimeMillis().toString().takeLast(6)}"
         }
         val targetSheetUrl = "https://docs.google.com/spreadsheets/d/$targetSheetId/edit"
+        val targetDriveUrl = "https://drive.google.com/file/d/$targetSheetId/view"
         val now = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date())
 
         prefs?.edit()?.apply {
@@ -112,6 +117,7 @@ object GoogleAuthService {
             putString(KEY_SPREADSHEET_ID, targetSheetId)
             putString(KEY_SPREADSHEET_TITLE, DEFAULT_SPREADSHEET_NAME)
             putString(KEY_SPREADSHEET_URL, targetSheetUrl)
+            putString(KEY_DRIVE_URL, targetDriveUrl)
             putBoolean(KEY_YOUTUBE_CONNECTED, true)
             putString(KEY_YOUTUBE_CHANNEL, "$name's Nigerian Kitchen Channel")
             putBoolean(KEY_AUTO_SYNC, true)
@@ -128,6 +134,7 @@ object GoogleAuthService {
             spreadsheetId = targetSheetId,
             spreadsheetTitle = DEFAULT_SPREADSHEET_NAME,
             spreadsheetUrl = targetSheetUrl,
+            driveUrl = targetDriveUrl,
             isYouTubeConnected = true,
             youtubeChannelName = "$name's Nigerian Kitchen Channel",
             isAutoSyncEnabled = true,
@@ -155,17 +162,20 @@ object GoogleAuthService {
 
     fun updateSpreadsheet(id: String, title: String = DEFAULT_SPREADSHEET_NAME) {
         val url = "https://docs.google.com/spreadsheets/d/$id/edit"
+        val driveUrl = "https://drive.google.com/file/d/$id/view"
         prefs?.edit()?.apply {
             putString(KEY_SPREADSHEET_ID, id)
             putString(KEY_SPREADSHEET_TITLE, title)
             putString(KEY_SPREADSHEET_URL, url)
+            putString(KEY_DRIVE_URL, driveUrl)
             apply()
         }
 
         _authState.value = _authState.value.copy(
             spreadsheetId = id,
             spreadsheetTitle = title,
-            spreadsheetUrl = url
+            spreadsheetUrl = url,
+            driveUrl = driveUrl
         )
     }
 

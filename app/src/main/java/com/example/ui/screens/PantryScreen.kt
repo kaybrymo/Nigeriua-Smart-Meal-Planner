@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.OutdoorGrill
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.SoupKitchen
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -104,9 +106,11 @@ fun PantryScreen(
     onAskChefAi: () -> Unit,
     onClearAiRecipe: () -> Unit,
     onAddMissingToShoppingList: (missing: List<String>, dishName: String) -> Unit,
+    onUpdateItem: (item: PantryItemEntity) -> Unit = {},
     onNavigate: (AppScreen) -> Unit
 ) {
     var selectedCategoryFilter by remember { mutableStateOf("All") }
+    var searchQuery by remember { mutableStateOf("") }
     var newItemName by remember { mutableStateOf("") }
     var newItemQuantity by remember { mutableStateOf("") }
     var newItemCategory by remember { mutableStateOf("Grains & Tubers") }
@@ -128,8 +132,13 @@ fun PantryScreen(
     val availableCategoriesForNew = categories.filter { it != "All" }
 
     val availableItems = pantryItems.filter { it.isAvailable }
-    val filteredItems = pantryItems.filter {
-        selectedCategoryFilter == "All" || it.category.equals(selectedCategoryFilter, ignoreCase = true)
+    val filteredItems = pantryItems.filter { item ->
+        val matchesCategory = (selectedCategoryFilter == "All" || item.category.equals(selectedCategoryFilter, ignoreCase = true))
+        val matchesSearch = searchQuery.isBlank() || 
+            item.name.contains(searchQuery.trim(), ignoreCase = true) ||
+            item.category.contains(searchQuery.trim(), ignoreCase = true) ||
+            item.quantity.contains(searchQuery.trim(), ignoreCase = true)
+        matchesCategory && matchesSearch
     }
 
     // Compute pantry matches across all active meals
@@ -289,6 +298,286 @@ fun PantryScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Chef Suggestions", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ============================================================
+        // SEARCH & QUICK-UPDATE BAR (No scrolling needed!)
+        // ============================================================
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pantry_quick_search_card"),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(2.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Search & Update Foodstuff",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        if (searchQuery.isNotBlank()) {
+                            TextButton(
+                                onClick = { searchQuery = "" },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text("Clear", fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "Search any foodstuff item to immediately view, toggle, update quantity, or quick-add.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pantry_top_search_input"),
+                        placeholder = { Text("Search (e.g. Rice, Garri, Egusi, Yam, Oil)...") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotBlank()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear search",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    // Quick Search Suggestion Pills
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Rice", "Garri", "Yam", "Beans", "Palm Oil", "Egusi", "Catfish", "Pepper", "Onions").forEach { tag ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (searchQuery.equals(tag, ignoreCase = true))
+                                    MaterialTheme.colorScheme.primaryContainer
+                                else
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.clickable {
+                                    searchQuery = if (searchQuery.equals(tag, ignoreCase = true)) "" else tag
+                                }
+                            ) {
+                                Text(
+                                    text = tag,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                    color = if (searchQuery.equals(tag, ignoreCase = true))
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    else
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    // INSTANT INLINE SEARCH RESULTS & QUICK-UPDATE PANEL
+                    if (searchQuery.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider()
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        val matchingItems = pantryItems.filter {
+                            it.name.contains(searchQuery.trim(), ignoreCase = true) ||
+                            it.category.contains(searchQuery.trim(), ignoreCase = true)
+                        }
+
+                        if (matchingItems.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Found ${matchingItems.size} matching items:",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                matchingItems.forEach { item ->
+                                    var editQty by remember(item.id, item.quantity) { mutableStateOf(item.quantity) }
+                                    var isEditingQty by remember(item.id) { mutableStateOf(false) }
+
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (item.isAvailable)
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                                        else
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (item.isAvailable) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                                            else Color.Transparent
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = item.name,
+                                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = "${item.category} • Current Qty: ${item.quantity}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+
+                                                // Availability Switch
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        text = if (item.isAvailable) "In Stock" else "Finished",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = if (item.isAvailable) Color(0xFF2E7D32) else Color(0xFFC62828),
+                                                        modifier = Modifier.padding(end = 6.dp)
+                                                    )
+                                                    Switch(
+                                                        checked = item.isAvailable,
+                                                        onCheckedChange = { isChecked ->
+                                                            onToggleItem(item.id, isChecked)
+                                                        },
+                                                        modifier = Modifier.testTag("search_toggle_${item.id}"),
+                                                        colors = SwitchDefaults.colors(
+                                                            checkedThumbColor = Color.White,
+                                                            checkedTrackColor = Color(0xFF2E7D32)
+                                                        )
+                                                    )
+                                                }
+                                            }
+
+                                            Spacer(modifier = Modifier.height(6.dp))
+
+                                            // Quick Quantity Edit Row
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                OutlinedTextField(
+                                                    value = editQty,
+                                                    onValueChange = { editQty = it },
+                                                    placeholder = { Text("Update quantity (e.g. 5 tubers, 2kg)") },
+                                                    singleLine = true,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("search_qty_${item.id}"),
+                                                    textStyle = MaterialTheme.typography.bodySmall
+                                                )
+
+                                                Button(
+                                                    onClick = {
+                                                        onUpdateItem(item.copy(quantity = if (editQty.isNotBlank()) editQty.trim() else "In Stock"))
+                                                    },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                    modifier = Modifier.testTag("search_save_qty_${item.id}")
+                                                ) {
+                                                    Text("Update", fontSize = 12.sp)
+                                                }
+
+                                                IconButton(
+                                                    onClick = { onDeleteItem(item.id) },
+                                                    modifier = Modifier.size(32.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Delete,
+                                                        contentDescription = "Delete item",
+                                                        tint = MaterialTheme.colorScheme.error,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            // Item not found in pantry - Offer 1-tap quick add!
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "'$searchQuery' is not in your pantry yet.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Button(
+                                        onClick = {
+                                            onAddItem(searchQuery.trim(), "Grains & Tubers", "In Stock")
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier.testTag("pantry_quick_add_searched_item")
+                                    ) {
+                                        Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Quick Add '$searchQuery' to Foodstuff", fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
                     }
@@ -644,29 +933,66 @@ fun PantryScreen(
 
         // Category Filter Chips & Inventory Management Header
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Your Kitchen Inventory (${filteredItems.size})",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Kitchen Foodstuff (${filteredItems.size})",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { onResetDefaults() }) {
-                        Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset Staples", fontSize = 12.sp)
-                    }
-                    if (pantryItems.isNotEmpty()) {
-                        TextButton(onClick = { onClearPantry() }) {
-                            Text("Clear All", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { onResetDefaults() }) {
+                            Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Reset Staples", fontSize = 12.sp)
+                        }
+                        if (pantryItems.isNotEmpty()) {
+                            TextButton(onClick = { onClearPantry() }) {
+                                Text("Clear All", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                            }
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Search Bar for Kitchen Foodstuff
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pantry_search_input"),
+                    placeholder = { Text("Search foodstuff (e.g. Rice, Garri, Palm Oil, Fish)...") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Search foodstuff",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.testTag("pantry_clear_search_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp)
+                )
             }
 
             Spacer(modifier = Modifier.height(6.dp))

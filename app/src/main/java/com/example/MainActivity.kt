@@ -19,6 +19,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.data.model.BulkUploadResult
+import com.example.data.model.ShoppingRequestEntity
+import com.example.data.model.VendorEntity
+import com.example.data.model.VendorInventoryEntity
 import com.example.ui.components.AppBottomNav
 import com.example.ui.components.AppTopBar
 import com.example.ui.components.GoogleDatabaseSyncDialog
@@ -31,11 +35,15 @@ import com.example.ui.screens.GoogleSignInPromptScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.NigerianKitchenTvScreen
+import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.OnboardingProfileScreen
+import com.example.ui.screens.OrderTrackingScreen
 import com.example.ui.screens.PantryScreen
 import com.example.ui.screens.ProfilePreferencesScreen
 import com.example.ui.screens.ShoppingListScreen
 import com.example.ui.screens.SplashScreen
+import com.example.ui.screens.VendorDashboardScreen
+import com.example.ui.screens.VendorMarketplaceScreen
 import com.example.ui.screens.WeeklyPlanScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.AppScreen
@@ -96,6 +104,16 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
     val isGoogleDatabaseDialogOpen by viewModel.isGoogleDatabaseDialogOpen.collectAsState()
     val googleAccount by viewModel.googleAuthState.collectAsState()
 
+    val currentVendor: VendorEntity? by viewModel.currentVendor.collectAsState()
+    val vendorInventory: List<VendorInventoryEntity> by viewModel.vendorInventory.collectAsState()
+    val vendorRequests: List<ShoppingRequestEntity> by viewModel.vendorRequests.collectAsState()
+    val allVendors: List<VendorEntity> by viewModel.activeVendors.collectAsState()
+    val bulkUploadResult: BulkUploadResult? by viewModel.bulkUploadResult.collectAsState()
+
+    val notifications by viewModel.notifications.collectAsState()
+    val unreadNotificationCount by viewModel.unreadNotificationCount.collectAsState()
+    val userRequests by viewModel.userRequests.collectAsState()
+
     val statusMessage by viewModel.statusMessage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -108,7 +126,8 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
 
     val showChrome = currentScreen != AppScreen.SPLASH &&
                      currentScreen != AppScreen.GOOGLE_SIGNIN_PROMPT &&
-                     currentScreen != AppScreen.ONBOARDING_PROFILE
+                     currentScreen != AppScreen.ONBOARDING_PROFILE &&
+                     currentScreen != AppScreen.VENDOR_DASHBOARD
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -119,7 +138,8 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                     household = household,
                     onNavigate = { viewModel.navigateTo(it) },
                     onOpenSync = { viewModel.openSyncDialog() },
-                    onOpenGoogleDatabase = { viewModel.openGoogleDatabaseDialog() }
+                    onOpenGoogleDatabase = { viewModel.openGoogleDatabaseDialog() },
+                    unreadNotificationCount = unreadNotificationCount
                 )
             }
         },
@@ -148,6 +168,9 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                             },
                             onSkipAndContinue = {
                                 viewModel.finishGoogleSignInPrompt(signIn = false)
+                            },
+                            onLoginAsDemoVendor = {
+                                viewModel.loginAsDemoVendor()
                             }
                         )
                     }
@@ -205,6 +228,7 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                             onAskChefAi = { viewModel.askChefGeminiFromPantry() },
                             onClearAiRecipe = { viewModel.clearPantryAiRecipe() },
                             onAddMissingToShoppingList = { missing, dish -> viewModel.addMissingIngredientsToShoppingList(missing, dish) },
+                            onUpdateItem = { viewModel.updatePantryItem(it) },
                             onNavigate = { viewModel.navigateTo(it) }
                         )
                     }
@@ -241,7 +265,8 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                             onToggleItem = { viewModel.toggleShoppingItem(it) },
                             onUpdatePrice = { id, price -> viewModel.updateShoppingItemPrice(id, price) },
                             onAddItem = { name, category, qty -> viewModel.addCustomShoppingItem(name, category, qty) },
-                            onDeleteItem = { viewModel.deleteShoppingItem(it) }
+                            onDeleteItem = { viewModel.deleteShoppingItem(it) },
+                            onNavigateToMarketplace = { viewModel.navigateTo(AppScreen.VENDOR_MARKETPLACE) }
                         )
                     }
                     AppScreen.PROFILE_PREFERENCES -> {
@@ -254,6 +279,11 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                             swallows = allSwallows,
                             proteins = allProteins,
                             drinks = allDrinks,
+                            googleAccount = googleAccount,
+                            onSignOutGoogle = { viewModel.signOutGoogle() },
+                            onSignInGoogle = { email, name -> viewModel.signInGoogle(email, name) },
+                            onSyncNow = { viewModel.syncToGoogleSheets() },
+                            onOpenGoogleDatabase = { viewModel.openGoogleDatabaseDialog() },
                             onUpdateHousehold = { name, adults, kids, pri, sec ->
                                 viewModel.updateHousehold(name, adults, kids, pri, sec)
                             },
@@ -281,7 +311,8 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                             onToggleDrinkActive = { viewModel.toggleDrinkActive(it) },
                             onNavigate = { viewModel.navigateTo(it) },
                             onOpenGoogleDatabase = { viewModel.openGoogleDatabaseDialog() },
-                            onLaunchKitchenTv = { viewModel.navigateTo(AppScreen.KITCHEN_TV) }
+                            onLaunchKitchenTv = { viewModel.navigateTo(AppScreen.KITCHEN_TV) },
+                            onResetDemoData = { viewModel.resetDemoData() }
                         )
                     }
                     AppScreen.ADMIN_SETTINGS -> {
@@ -310,6 +341,58 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                     AppScreen.KITCHEN_TV -> {
                         NigerianKitchenTvScreen(
                             onBack = { viewModel.navigateTo(AppScreen.ADMIN_SETTINGS) }
+                        )
+                    }
+                    AppScreen.VENDOR_DASHBOARD -> {
+                        VendorDashboardScreen(
+                            vendor = currentVendor,
+                            inventory = vendorInventory,
+                            incomingRequests = vendorRequests,
+                            bulkUploadResult = bulkUploadResult,
+                            onSaveItem = { viewModel.saveVendorInventoryItem(it) },
+                            onDeleteItem = { viewModel.deleteVendorInventoryItem(it) },
+                            onBulkUpload = { viewModel.uploadVendorCsv(it) },
+                            onUpdateOrderStatus = { reqId, status -> viewModel.updateOrderStatus(reqId, status) },
+                            onUpdateOrderStatusDetailed = { reqId, status, reason, dName, dPhone, dRef ->
+                                viewModel.updateOrderStatusDetailed(reqId, status, reason, dName, dPhone, dRef)
+                            },
+                            onRevalidateOrder = { reqId, callback ->
+                                viewModel.revalidateOrder(reqId, callback)
+                            },
+                            onSwitchDemoVendor = { vendorId ->
+                                viewModel.loginAsDemoVendorById(vendorId)
+                            },
+                            onResetDemoData = { viewModel.resetDemoData() },
+                            onSwitchToShopper = { viewModel.switchToShopperMode() },
+                            onBack = { viewModel.switchToShopperMode() }
+                        )
+                    }
+                    AppScreen.VENDOR_MARKETPLACE -> {
+                        VendorMarketplaceScreen(
+                            vendors = allVendors,
+                            shoppingList = shoppingList,
+                            householdName = household?.name ?: "Nigerian Household",
+                            onSendShoppingRequest = { vendorId, summary, price ->
+                                viewModel.submitShoppingRequest(vendorId, summary, price)
+                            },
+                            onNavigate = { viewModel.navigateTo(it) },
+                            onLoginAsDemoVendor = { viewModel.loginAsDemoVendor() }
+                        )
+                    }
+                    AppScreen.ORDER_TRACKING -> {
+                        OrderTrackingScreen(
+                            orders = userRequests,
+                            onNavigate = { viewModel.navigateTo(it) },
+                            onBack = { viewModel.navigateTo(AppScreen.SHOPPING_LIST) }
+                        )
+                    }
+                    AppScreen.NOTIFICATIONS -> {
+                        NotificationsScreen(
+                            notifications = notifications,
+                            onMarkRead = { viewModel.markNotificationRead(it) },
+                            onMarkAllRead = { viewModel.markAllNotificationsRead() },
+                            onNavigateToOrderTracking = { viewModel.navigateTo(AppScreen.ORDER_TRACKING) },
+                            onBack = { viewModel.navigateTo(AppScreen.SHOPPING_LIST) }
                         )
                     }
                 }

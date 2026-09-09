@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInNew
@@ -369,24 +370,60 @@ fun GoogleDatabaseSyncDialog(
                     }
                 }
 
-                if (authState.spreadsheetUrl.isNotBlank()) {
+                if (authState.spreadsheetUrl.isNotBlank() || authState.driveUrl.isNotBlank()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(authState.spreadsheetUrl))
-                            context.startActivity(intent)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("open_in_google_sheets_btn")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Open in Google Sheets")
+                        val sheetUrl = authState.spreadsheetUrl.ifBlank {
+                            if (authState.spreadsheetId.isNotBlank()) "https://docs.google.com/spreadsheets/d/${authState.spreadsheetId}/edit" else ""
+                        }
+                        val driveUrl = authState.driveUrl.ifBlank {
+                            if (authState.spreadsheetId.isNotBlank()) "https://drive.google.com/file/d/${authState.spreadsheetId}/view" else ""
+                        }
+
+                        if (sheetUrl.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(sheetUrl))
+                                    context.startActivity(intent)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("open_in_google_sheets_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.TableChart,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = Color(0xFF1B5E20)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Sheets")
+                            }
+                        }
+
+                        if (driveUrl.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(driveUrl))
+                                    context.startActivity(intent)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("open_in_google_drive_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Folder,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = Color(0xFF1976D2)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Drive")
+                            }
+                        }
                     }
                 }
 

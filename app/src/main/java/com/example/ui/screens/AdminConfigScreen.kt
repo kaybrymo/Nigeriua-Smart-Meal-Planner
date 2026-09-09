@@ -355,11 +355,11 @@ fun AdminConfigScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Google Sheets Database",
+                                    text = "Google Drive & Sheets Database",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                                 )
                                 Text(
-                                    text = "Cloud Sync & Spreadsheet Engine",
+                                    text = "Live Cloud Storage & Spreadsheet Backend",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

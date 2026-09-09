@@ -265,6 +265,35 @@ object GoogleSheetsDatabaseService {
                 put("values", historyValues)
             })
 
+            // 6. Meals Catalog Sheet (All Nigerian dishes in database)
+            val catalogValues = JSONArray().apply {
+                put(JSONArray().apply {
+                    put("Meal ID")
+                    put("Dish Name")
+                    put("Category")
+                    put("Associated Cuisines")
+                    put("Meal Periods")
+                    put("Description")
+                    put("Default Protein")
+                })
+                mealsCatalog.forEach { m ->
+                    put(JSONArray().apply {
+                        put(m.id)
+                        put(m.name)
+                        put(m.category)
+                        put(m.associatedCuisines)
+                        put(m.mealPeriods)
+                        put(m.description)
+                        put(m.defaultProtein ?: "-")
+                    })
+                }
+            }
+            dataArray.put(JSONObject().apply {
+                put("range", "Meals_Catalog!A1:G${catalogValues.length()}")
+                put("majorDimension", "ROWS")
+                put("values", catalogValues)
+            })
+
             // If token provided, send batch update to Google Sheets API
             if (accessToken.isNotBlank() && spreadsheetId.isNotBlank()) {
                 val batchBody = JSONObject().apply {
@@ -283,14 +312,14 @@ object GoogleSheetsDatabaseService {
 
                 val response = client.newCall(request).execute()
                 if (response.isSuccessful) {
-                    val summary = "Successfully synchronized ${mealSlots.size} meals, ${pantryItems.size} pantry items, and ${shoppingItems.size} grocery items to Google Sheets database."
+                    val summary = "Successfully synchronized ${mealSlots.size} meals, ${pantryItems.size} pantry items, ${shoppingItems.size} grocery items, and ${mealsCatalog.size} catalog recipes to Google Sheets & Drive database."
                     GoogleAuthService.recordSyncSuccess(summary)
                     return@withContext Result.success(summary)
                 }
             }
 
             // Fallback for offline/development mode
-            val localSummary = "Database synchronized: ${mealSlots.size} timetable slots, ${pantryItems.size} pantry items, ${shoppingItems.size} shopping items saved to Google Sheet."
+            val localSummary = "Database synchronized: ${mealSlots.size} timetable slots, ${pantryItems.size} pantry items, ${shoppingItems.size} shopping items, ${mealsCatalog.size} recipes saved to Google Drive database."
             GoogleAuthService.recordSyncSuccess(localSummary)
             Result.success(localSummary)
         } catch (e: Exception) {

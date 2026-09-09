@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -26,12 +29,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PriceCheck
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -47,6 +53,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -75,7 +82,8 @@ fun ShoppingListScreen(
     onToggleItem: (ShoppingListItemEntity) -> Unit,
     onUpdatePrice: (id: String, price: Double) -> Unit,
     onAddItem: (name: String, category: String, quantity: String) -> Unit,
-    onDeleteItem: (String) -> Unit
+    onDeleteItem: (String) -> Unit,
+    onNavigateToMarketplace: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var newItemName by remember { mutableStateOf("") }
@@ -83,6 +91,7 @@ fun ShoppingListScreen(
     var newItemPrice by remember { mutableStateOf("") }
     var isAddingItem by remember { mutableStateOf(false) }
     var isGeneratingPdf by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
     // Map of locally edited prices to make inputs responsive and smooth
     val localPrices = remember(shoppingList) {
@@ -119,8 +128,16 @@ fun ShoppingListScreen(
 
     val currencyFormatter = remember { NumberFormat.getNumberInstance(Locale.US) }
 
-    // Group items by category
-    val groupedItems = shoppingList.groupBy { it.category }
+    // Filter items by search query
+    val filteredShoppingList = shoppingList.filter { item ->
+        searchQuery.isBlank() ||
+            item.itemName.contains(searchQuery.trim(), ignoreCase = true) ||
+            item.category.contains(searchQuery.trim(), ignoreCase = true) ||
+            item.quantity.contains(searchQuery.trim(), ignoreCase = true)
+    }
+
+    // Group filtered items by category
+    val groupedItems = filteredShoppingList.groupBy { it.category }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -242,23 +259,203 @@ fun ShoppingListScreen(
 
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            // Auto-Estimate Market Prices Button
-                            OutlinedButton(
-                                onClick = {
-                                    shoppingList.forEach { item ->
-                                        val estimated = estimateDefaultNigerianPrice(item.itemName)
-                                        localPrices[item.id] = estimated.toInt().toString()
-                                        onUpdatePrice(item.id, estimated)
-                                    }
-                                    Toast.makeText(context, "Market standard prices applied!", Toast.LENGTH_SHORT).show()
-                                },
+                            // Action Buttons: Market Vendors & Auto-Estimate Prices
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(vertical = 4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Default.PriceCheck, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Auto-Estimate Nigerian Market Prices", fontSize = 12.sp)
+                                OutlinedButton(
+                                    onClick = {
+                                        shoppingList.forEach { item ->
+                                            val estimated = estimateDefaultNigerianPrice(item.itemName)
+                                            localPrices[item.id] = estimated.toInt().toString()
+                                            onUpdatePrice(item.id, estimated)
+                                        }
+                                        Toast.makeText(context, "Market standard prices applied!", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(vertical = 4.dp, horizontal = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.PriceCheck, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Auto-Estimate Prices", fontSize = 11.sp)
+                                }
+
+                                Button(
+                                    onClick = { onNavigateToMarketplace() },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("match_vendors_button"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
+                                    contentPadding = PaddingValues(vertical = 4.dp, horizontal = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.Storefront, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Find Vendors", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ============================================================
+                // SEARCH & QUICK-UPDATE SHOPPING BAR (Immediate Access)
+                // ============================================================
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("shopping_list_search_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        elevation = CardDefaults.cardElevation(2.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Search & Update Shopping List",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+
+                                if (searchQuery.isNotBlank()) {
+                                    TextButton(
+                                        onClick = { searchQuery = "" },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("Clear", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = "Search to instantly check items off, update unit prices, or add new market items.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("shopping_list_search_input"),
+                                placeholder = { Text("Search (e.g. Titus Fish, Egusi, Yam, Pepper)...") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = "Search items",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (searchQuery.isNotBlank()) {
+                                        IconButton(
+                                            onClick = { searchQuery = "" },
+                                            modifier = Modifier.testTag("shopping_list_clear_search_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Clear search",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+
+                            // Quick Nigerian Market Search Suggestion Chips
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("Titus", "Catfish", "Yam", "Egusi", "Palm Oil", "Beans", "Ugwu", "Beef", "Rodo").forEach { tag ->
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (searchQuery.equals(tag, ignoreCase = true))
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        else
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                        modifier = Modifier.clickable {
+                                            searchQuery = if (searchQuery.equals(tag, ignoreCase = true)) "" else tag
+                                        }
+                                    ) {
+                                        Text(
+                                            text = tag,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                            color = if (searchQuery.equals(tag, ignoreCase = true))
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            else
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            // If searching and item is NOT found: Offer 1-tap quick add!
+                            if (searchQuery.isNotBlank() && filteredShoppingList.isEmpty()) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = "'$searchQuery' is not in your current shopping list.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        val estimatedPrice = estimateDefaultNigerianPrice(searchQuery)
+                                        Button(
+                                            onClick = {
+                                                onAddItem(searchQuery.trim(), "Custom Market Items", "1 portion")
+                                                searchQuery = ""
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                            modifier = Modifier.testTag("shopping_quick_add_searched_item")
+                                        ) {
+                                            Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Quick Add '$searchQuery' (~₦${estimatedPrice.toInt()})", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            } else if (searchQuery.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Showing ${filteredShoppingList.size} matching items below",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                     }
@@ -394,6 +591,39 @@ fun ShoppingListScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                        }
+                    }
+                } else if (filteredShoppingList.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "No items match \"$searchQuery\"",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = { searchQuery = "" },
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("Clear Search")
+                                }
                             }
                         }
                     }
@@ -572,67 +802,95 @@ fun ShoppingListScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // The user's requested Next Button: Proceed & Generate PDF File
-                    Button(
-                        onClick = {
-                            if (shoppingList.isEmpty()) {
-                                Toast.makeText(context, "No items in shopping list to export.", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-
-                            isGeneratingPdf = true
-
-                            // Prepare items with their latest prices
-                            val itemsToExport = shoppingList
-                                .filter { selectedItemIds[it.id] == true }
-                                .map { item ->
-                                    val localPrice = localPrices[item.id]?.toDoubleOrNull() ?: item.price
-                                    item.copy(price = localPrice)
+                    // Dual Options: Option A (Generate PDF) & Option B (Find Best Vendor Price)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Option A: Proceed & Generate PDF
+                        OutlinedButton(
+                            onClick = {
+                                if (shoppingList.isEmpty()) {
+                                    Toast.makeText(context, "No items in shopping list to export.", Toast.LENGTH_SHORT).show()
+                                    return@OutlinedButton
                                 }
 
-                            val exportList = if (itemsToExport.isNotEmpty()) itemsToExport else shoppingList
+                                isGeneratingPdf = true
 
-                            val pdfResult = PdfExportService.generateShoppingListPdf(
-                                context = context,
-                                householdName = householdName,
-                                items = exportList
-                            )
+                                val itemsToExport = shoppingList
+                                    .filter { selectedItemIds[it.id] == true }
+                                    .map { item ->
+                                        val localPrice = localPrices[item.id]?.toDoubleOrNull() ?: item.price
+                                        item.copy(price = localPrice)
+                                    }
 
-                            isGeneratingPdf = false
+                                val exportList = if (itemsToExport.isNotEmpty()) itemsToExport else shoppingList
 
-                            pdfResult.onSuccess { pdfFile ->
-                                Toast.makeText(context, "PDF generated successfully! Opening share...", Toast.LENGTH_SHORT).show()
-                                PdfExportService.shareOrOpenPdf(context, pdfFile)
-                            }.onFailure { error ->
-                                Toast.makeText(context, "Failed to generate PDF: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                                val pdfResult = PdfExportService.generateShoppingListPdf(
+                                    context = context,
+                                    householdName = householdName,
+                                    items = exportList
+                                )
+
+                                isGeneratingPdf = false
+
+                                pdfResult.onSuccess { pdfFile ->
+                                    Toast.makeText(context, "PDF generated successfully! Opening share...", Toast.LENGTH_SHORT).show()
+                                    PdfExportService.shareOrOpenPdf(context, pdfFile)
+                                }.onFailure { error ->
+                                    Toast.makeText(context, "Failed to generate PDF: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                                .testTag("generate_pdf_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            enabled = !isGeneratingPdf && shoppingList.isNotEmpty()
+                        ) {
+                            if (isGeneratingPdf) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Generating...", fontSize = 12.sp)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.PictureAsPdf,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Generate PDF",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("generate_pdf_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        enabled = !isGeneratingPdf && shoppingList.isNotEmpty()
-                    ) {
-                        if (isGeneratingPdf) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = Color.White,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Generating PDF...")
-                        } else {
+                        }
+
+                        // Option B: Find Best Vendor Price
+                        Button(
+                            onClick = { onNavigateToMarketplace() },
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .height(52.dp)
+                                .testTag("find_best_vendor_price_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            enabled = shoppingList.isNotEmpty()
+                        ) {
                             Icon(
-                                imageVector = Icons.Default.PictureAsPdf,
+                                imageVector = Icons.Default.Storefront,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Proceed & Generate PDF Shopping List",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                text = "Find Best Vendor Price",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }

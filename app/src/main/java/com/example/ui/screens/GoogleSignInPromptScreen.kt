@@ -32,6 +32,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -63,7 +66,8 @@ import com.example.service.GoogleAuthService
 @Composable
 fun GoogleSignInPromptScreen(
     onSignInAndContinue: (email: String, name: String) -> Unit,
-    onSkipAndContinue: () -> Unit
+    onSkipAndContinue: () -> Unit,
+    onLoginAsDemoVendor: (() -> Unit)? = null
 ) {
     var isCustomAccountExpanded by remember { mutableStateOf(false) }
     var inputEmail by remember { mutableStateOf(GoogleAuthService.DEFAULT_USER_EMAIL) }
@@ -344,13 +348,126 @@ fun GoogleSignInPromptScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // ================================================================
+            // DEMO VENDOR ACCOUNT SHORTCUT (DEVELOPMENT & TESTING ONLY)
+            // ================================================================
+            if (onLoginAsDemoVendor != null) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("demo_vendor_login_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFFFF8E1) // Warm amber warning tint for demo separation
+                    ),
+                    border = BorderStroke(1.5.dp, Color(0xFFFFA000))
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFFE65100)
+                            ) {
+                                Text(
+                                    text = "DEMO ACCOUNT",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "TESTING & DEV ONLY",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFFB71C1C)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Storefront,
+                                contentDescription = null,
+                                tint = Color(0xFFE65100),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Kola Fresh Foods — DEMO",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color(0xFF263238)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Vendor ID: VENDOR-DEMO-001  •  Type: VENDOR (ACTIVE)",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFF5D4037)
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp)) {
+                                Text(
+                                    text = "Email: vendor.demo@nigeriansmartmealplanner.local",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF37474F)
+                                )
+                                Text(
+                                    text = "Password: DemoVendor@12345 (Pre-filled for Sandbox)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF78909C)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Button(
+                            onClick = onLoginAsDemoVendor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .testTag("demo_vendor_login_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFE65100),
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Storefront,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Log In as Demo Vendor (Sandbox)",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+
             // Skip for now option
             TextButton(
                 onClick = onSkipAndContinue,
                 modifier = Modifier.testTag("google_signin_skip_button")
             ) {
                 Text(
-                    text = "Skip for Now & Continue to App",
+                    text = "Skip for Now & Continue as Household",
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = Color.White.copy(alpha = 0.85f)
                 )

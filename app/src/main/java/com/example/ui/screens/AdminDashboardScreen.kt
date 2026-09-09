@@ -19,9 +19,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -30,11 +34,13 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,12 +81,14 @@ fun AdminDashboardScreen(
     onToggleDrinkActive: (DrinkEntity) -> Unit,
     onNavigate: (AppScreen) -> Unit,
     onOpenGoogleDatabase: () -> Unit = {},
-    onLaunchKitchenTv: () -> Unit = {}
+    onLaunchKitchenTv: () -> Unit = {},
+    onResetDemoData: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableStateOf("Meals") }
     val tabs = listOf("Meals", "Soups", "Swallows", "Proteins", "Drinks")
 
     var showAddDialog by remember { mutableStateOf(false) }
+    var showResetDemoDialog by remember { mutableStateOf(false) }
 
     // Dialog form states for Meal
     var newName by remember { mutableStateOf("") }
@@ -180,6 +188,109 @@ fun AdminDashboardScreen(
                         StatBadge("Swallows", swallows.size.toString(), Color(0xFFFFF3E0))
                         StatBadge("Proteins", proteins.size.toString(), MaterialTheme.colorScheme.secondaryContainer)
                         StatBadge("Drinks", drinks.size.toString(), Color(0xFFE0F7FA))
+                    }
+                }
+            }
+        }
+
+        // ====================================================================
+        // DEMO VENDOR & MARKETPLACE SANDBOX (TESTING ONLY)
+        // ====================================================================
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_demo_vendor_card"),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1)),
+                elevation = CardDefaults.cardElevation(2.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Storefront,
+                                contentDescription = null,
+                                tint = Color(0xFFE65100),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Marketplace & Vendor Sandbox",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFF3E2723)
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFFE65100)
+                        ) {
+                            Text(
+                                text = "DEMO ACCOUNT",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = "Demo Vendor: Kola Fresh Foods — DEMO (ID: VENDOR-DEMO-001)\nEmail: vendor.demo@nigeriansmartmealplanner.local",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF4E342E)
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { onNavigate(AppScreen.VENDOR_DASHBOARD) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_open_vendor_portal_btn"),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100)),
+                            contentPadding = PaddingValues(vertical = 4.dp, horizontal = 8.dp)
+                        ) {
+                            Icon(Icons.Default.Storefront, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Vendor Portal", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        OutlinedButton(
+                            onClick = { onNavigate(AppScreen.VENDOR_MARKETPLACE) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_open_marketplace_btn"),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp, horizontal = 8.dp)
+                        ) {
+                            Text("Marketplace", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        OutlinedButton(
+                            onClick = { showResetDemoDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_reset_demo_data_btn"),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFC62828)),
+                            contentPadding = PaddingValues(vertical = 4.dp, horizontal = 8.dp)
+                        ) {
+                            Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("Reset Demo", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -411,6 +522,63 @@ fun AdminDashboardScreen(
                 }
             }
         }
+    }
+
+    if (showResetDemoDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDemoDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = Color(0xFFC62828),
+                    modifier = Modifier.size(32.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Reset Demo Data Only?",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        text = "This will reset only the DEMO vendor account ('Kola Fresh Foods — DEMO'), its sample inventory items, and test shopping requests.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFE8F5E9),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Safe Guarantee: Your household data, weekly meal plan, recipes, and pantry will NOT be deleted or modified.",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFF1B5E20),
+                            modifier = Modifier.padding(8.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onResetDemoData()
+                        showResetDemoDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828))
+                ) {
+                    Text("Reset Demo Data")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDemoDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

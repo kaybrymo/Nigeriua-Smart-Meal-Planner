@@ -1,0 +1,1202 @@
+package com.example.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Inventory
+import androidx.compose.material.icons.filled.ListAlt
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Store
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.example.data.model.BulkUploadResult
+import com.example.data.model.DemoVendorData
+import com.example.data.model.ShoppingRequestEntity
+import com.example.data.model.VendorEntity
+import com.example.data.model.VendorInventoryEntity
+import java.text.NumberFormat
+import java.util.Locale
+
+@Composable
+fun VendorDashboardScreen(
+    vendor: VendorEntity?,
+    inventory: List<VendorInventoryEntity>,
+    incomingRequests: List<ShoppingRequestEntity>,
+    bulkUploadResult: BulkUploadResult?,
+    onSaveItem: (VendorInventoryEntity) -> Unit,
+    onDeleteItem: (String) -> Unit,
+    onBulkUpload: (String) -> Unit,
+    onUpdateOrderStatus: (requestId: String, newStatus: String) -> Unit,
+    onUpdateOrderStatusDetailed: ((requestId: String, newStatus: String, rejectionReason: String?, dispatchName: String, dispatchPhone: String, dispatchReference: String) -> Unit)? = null,
+    onRevalidateOrder: ((requestId: String, onResult: (Boolean, List<String>) -> Unit) -> Unit)? = null,
+    onSwitchDemoVendor: ((String) -> Unit)? = null,
+    onResetDemoData: () -> Unit,
+    onSwitchToShopper: () -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    var currentTab by remember { mutableStateOf("INVENTORY") } // INVENTORY, ORDERS, PROFILE, BULK
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("ALL") }
+    var editingItem by remember { mutableStateOf<VendorInventoryEntity?>(null) }
+    var isAddingItem by remember { mutableStateOf(false) }
+    var csvInputText by remember { mutableStateOf("") }
+    val currencyFormatter = remember { NumberFormat.getNumberInstance(Locale.US) }
+
+    var decliningOrderId by remember { mutableStateOf<String?>(null) }
+    var declineReason by remember { mutableStateOf("Items out of stock") }
+    var dispatchingOrderId by remember { mutableStateOf<String?>(null) }
+    var dispatchName by remember { mutableStateOf("Ahmed Express Delivery") }
+    var dispatchPhone by remember { mutableStateOf("0800 123 4567") }
+    var dispatchReference by remember { mutableStateOf("") }
+    var revalidateDialogInfo by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+
+    val updateStatus = { reqId: String, newStatus: String, reason: String?, dName: String, dPhone: String, dRef: String ->
+        if (onUpdateOrderStatusDetailed != null) {
+            onUpdateOrderStatusDetailed(reqId, newStatus, reason, dName, dPhone, dRef)
+        } else {
+            onUpdateOrderStatus(reqId, newStatus)
+        }
+    }
+
+    val categories = listOf("ALL", "Grains & Tubers", "Vegetables & Peppers", "Vegetables & Greens", "Proteins", "Oils & Condiments", "Spices & Aromatics")
+
+    val filteredInventory = inventory.filter { item ->
+        val matchesCat = selectedCategory == "ALL" || item.category.equals(selectedCategory, ignoreCase = true)
+        val matchesQuery = searchQuery.isBlank() || item.productName.contains(searchQuery, ignoreCase = true)
+        matchesCat && matchesQuery
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .testTag("vendor_dashboard_screen"),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .fillMaxSize()
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Top Header Card with Demo Vendor Banner
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("vendor_header_card"),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        elevation = CardDefaults.cardElevation(2.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            // Demo Vendor Banner Callout
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFFFF3E0),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = "Demo Badge",
+                                        tint = Color(0xFFE65100),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "DEMO ACCOUNT — For Development & Testing Only",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color(0xFFE65100)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    IconButton(
+                                        onClick = onBack,
+                                        modifier = Modifier.testTag("vendor_dashboard_back_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = "Back"
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Column {
+                                        Text(
+                                            text = vendor?.businessName ?: DemoVendorData.DEMO_VENDOR_1.businessName,
+                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                        Text(
+                                            text = "ID: ${vendor?.id ?: DemoVendorData.DEMO_VENDOR_1_ID} • ${vendor?.city ?: DemoVendorData.DEMO_VENDOR_1.city}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = onSwitchToShopper,
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("switch_to_shopper_button")
+                                ) {
+                                    Icon(Icons.Default.ShoppingBag, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Shopper Mode", fontSize = 11.sp)
+                                }
+                            }
+
+                            if (onSwitchDemoVendor != null) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = "Switch Demo Vendor Profile:",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    items(DemoVendorData.ALL_DEMO_VENDORS) { demoVendor ->
+                                        val isSelected = (vendor?.id ?: DemoVendorData.DEMO_VENDOR_1_ID) == demoVendor.id
+                                        FilterChip(
+                                            selected = isSelected,
+                                            onClick = { onSwitchDemoVendor(demoVendor.id) },
+                                            label = {
+                                                Text(
+                                                    text = demoVendor.businessName.replace(" — DEMO", ""),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                                )
+                                            },
+                                            leadingIcon = if (isSelected) {
+                                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                            } else null
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // Tab Switcher
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FilterChip(
+                                    selected = currentTab == "INVENTORY",
+                                    onClick = { currentTab = "INVENTORY" },
+                                    label = { Text("Inventory (${inventory.size})") },
+                                    leadingIcon = { Icon(Icons.Default.Inventory, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                )
+                                FilterChip(
+                                    selected = currentTab == "ORDERS",
+                                    onClick = { currentTab = "ORDERS" },
+                                    label = { Text("Orders (${incomingRequests.size})") },
+                                    leadingIcon = { Icon(Icons.Default.ListAlt, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                )
+                                FilterChip(
+                                    selected = currentTab == "BULK",
+                                    onClick = { currentTab = "BULK" },
+                                    label = { Text("Bulk CSV") },
+                                    leadingIcon = { Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                )
+                                FilterChip(
+                                    selected = currentTab == "PROFILE",
+                                    onClick = { currentTab = "PROFILE" },
+                                    label = { Text("Profile") },
+                                    leadingIcon = { Icon(Icons.Default.Store, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Tab Content
+                when (currentTab) {
+                    "INVENTORY" -> {
+                        item {
+                            // Search and Add Bar
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    placeholder = { Text("Search inventory...") },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("vendor_inventory_search"),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+
+                                Button(
+                                    onClick = { isAddingItem = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.testTag("vendor_add_item_button")
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = "Add Item")
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Add")
+                                }
+                            }
+                        }
+
+                        // Category chips
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                categories.take(4).forEach { cat ->
+                                    FilterChip(
+                                        selected = selectedCategory == cat,
+                                        onClick = { selectedCategory = cat },
+                                        label = { Text(cat, fontSize = 11.sp) }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (filteredInventory.isEmpty()) {
+                            item {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text("No inventory items found", fontWeight = FontWeight.Bold)
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text("Tap 'Add' to list a new Nigerian market product or restore demo inventory.", style = MaterialTheme.typography.bodySmall)
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        OutlinedButton(onClick = onResetDemoData) {
+                                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Reload 30 Demo Items")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        items(filteredInventory) { item ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("vendor_inv_item_${item.id}"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(1.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.productName,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                        Text(
+                                            text = "${item.category} • Unit: ${item.unit} • Stock: ${item.stockQuantity}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "₦${currencyFormatter.format(item.price)} / ${item.unit}",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Switch(
+                                            checked = item.available,
+                                            onCheckedChange = { isAvail ->
+                                                onSaveItem(item.copy(available = isAvail))
+                                            },
+                                            modifier = Modifier.testTag("toggle_available_${item.id}")
+                                        )
+
+                                        IconButton(
+                                            onClick = { editingItem = item },
+                                            modifier = Modifier.testTag("edit_item_${item.id}")
+                                        ) {
+                                            Icon(Icons.Default.Edit, contentDescription = "Edit Item", tint = MaterialTheme.colorScheme.primary)
+                                        }
+
+                                        IconButton(
+                                            onClick = { onDeleteItem(item.id) },
+                                            modifier = Modifier.testTag("delete_item_${item.id}")
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Delete Item", tint = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    "ORDERS" -> {
+                        if (incomingRequests.isEmpty()) {
+                            item {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(28.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Icon(Icons.Default.ListAlt, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text("No incoming customer orders yet", fontWeight = FontWeight.Bold)
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text("Orders placed by households from their 7-day shopping list appear here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+
+                        items(incomingRequests) { req ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("vendor_order_${req.id}"),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(2.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = req.householdName,
+                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                            )
+                                            Text(
+                                                text = "Fulfillment: ${req.fulfillmentType} • ${req.createdAt}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = when (req.status) {
+                                                "COMPLETED" -> Color(0xFFE8F5E9)
+                                                "ACCEPTED", "PREPARING" -> Color(0xFFE3F2FD)
+                                                "REJECTED", "CANCELLED" -> Color(0xFFFFEBEE)
+                                                else -> Color(0xFFFFF3E0)
+                                            }
+                                        ) {
+                                            Text(
+                                                text = req.status.replace("_", " "),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = when (req.status) {
+                                                    "COMPLETED" -> Color(0xFF2E7D32)
+                                                    "ACCEPTED", "PREPARING" -> Color(0xFF1976D2)
+                                                    "REJECTED", "CANCELLED" -> Color(0xFFC62828)
+                                                    else -> Color(0xFFE65100)
+                                                }
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Estimated: ₦${currencyFormatter.format(req.totalEstimatedAmount)}",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "Phone: ${req.customerPhone}",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+
+                                    if (req.notes.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "Customer note: \"${req.notes}\"",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(12.dp))
+
+                                    // Revalidate stock & prices button
+                                    if (req.status == "PENDING_VENDOR_ACCEPTANCE" || req.status == "ACCEPTED") {
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (onRevalidateOrder != null) {
+                                                    onRevalidateOrder(req.id) { hasChanged, messages ->
+                                                        revalidateDialogInfo = Pair(req.id, messages)
+                                                    }
+                                                } else {
+                                                    Toast.makeText(context, "All items match active catalog inventory", Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(vertical = 6.dp)
+                                        ) {
+                                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Verify Item Prices & Stock Availability", fontSize = 11.sp)
+                                        }
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                    }
+
+                                    // Action buttons for order lifecycle
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        when (req.status) {
+                                            "PENDING_VENDOR_ACCEPTANCE" -> {
+                                                Button(
+                                                    onClick = { updateStatus(req.id, "ACCEPTED", null, "", "", "") },
+                                                    modifier = Modifier.weight(1f),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                ) {
+                                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Accept")
+                                                }
+
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        decliningOrderId = req.id
+                                                        declineReason = "Items out of stock"
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                ) {
+                                                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Decline")
+                                                }
+                                            }
+
+                                            "ACCEPTED" -> {
+                                                Button(
+                                                    onClick = { updateStatus(req.id, "PREPARING", null, "", "", "") },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                ) {
+                                                    Icon(Icons.Default.Inventory, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("Start Packing (Set Preparing)")
+                                                }
+                                            }
+
+                                            "PREPARING" -> {
+                                                if (req.fulfillmentType.equals("PICKUP", ignoreCase = true)) {
+                                                    Button(
+                                                        onClick = { updateStatus(req.id, "READY_FOR_PICKUP", null, "", "", "") },
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7B1FA2)),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    ) {
+                                                        Icon(Icons.Default.Store, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text("Mark Ready for Market Stall Pickup")
+                                                    }
+                                                } else {
+                                                    Button(
+                                                        onClick = {
+                                                            dispatchingOrderId = req.id
+                                                            dispatchReference = "DSP-${req.id.takeLast(6).uppercase()}"
+                                                        },
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100)),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    ) {
+                                                        Icon(Icons.Default.ShoppingBag, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text("Assign Dispatch Rider & Send Out")
+                                                    }
+                                                }
+                                            }
+
+                                            "READY_FOR_PICKUP", "READY_FOR_DISPATCH", "OUT_FOR_DELIVERY" -> {
+                                                Button(
+                                                    onClick = { updateStatus(req.id, "COMPLETED", null, "", "", "") },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                ) {
+                                                    Icon(Icons.Default.Done, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("Complete & Handover Order")
+                                                }
+                                            }
+
+                                            "COMPLETED" -> {
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = Color(0xFFE8F5E9),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(18.dp))
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text("Order finalized and marked complete", color = Color(0xFF2E7D32), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
+                                                    }
+                                                }
+                                            }
+
+                                            "REJECTED" -> {
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = Color(0xFFFFEBEE),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFC62828), modifier = Modifier.size(18.dp))
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text("Declined: ${req.rejectionReason ?: "Unavailable"}", color = Color(0xFFC62828), style = MaterialTheme.typography.bodySmall)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    "BULK" -> {
+                        item {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("vendor_bulk_upload_card"),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(2.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Text(
+                                        text = "Bulk CSV Inventory Upload",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    Text(
+                                        text = "Format: ProductName,Category,Unit,Price,Stock,MOQ,Available,Description",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+
+                                    Spacer(modifier = Modifier.height(12.dp))
+
+                                    OutlinedTextField(
+                                        value = csvInputText,
+                                        onValueChange = { csvInputText = it },
+                                        placeholder = {
+                                            Text("Rice,Grains & Tubers,kg,2800,100,1,true,Fresh Nigerian rice\nYam,Grains & Tubers,tuber,2500,50,1,true,Abakaliki Yam")
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(180.dp)
+                                            .testTag("csv_input_field"),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+
+                                    Spacer(modifier = Modifier.height(12.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                csvInputText = "ProductName,Category,Unit,Price,Stock,MOQ,Available,Description\n" +
+                                                        "Brown Beans,Grains & Tubers,kg,1900,80,1,true,Grade A Oloyin beans\n" +
+                                                        "Titus Fish,Proteins,kg,2600,40,1,true,Fresh cold room mackerel\n" +
+                                                        "Ugu Leaves,Vegetables & Greens,bunch,600,50,1,true,Fresh harvest pumpkin leaves"
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Sample CSV", fontSize = 11.sp)
+                                        }
+
+                                        Button(
+                                            onClick = {
+                                                if (csvInputText.isNotBlank()) {
+                                                    onBulkUpload(csvInputText)
+                                                    Toast.makeText(context, "Processing CSV batch...", Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("submit_bulk_upload_button"),
+                                            enabled = csvInputText.isNotBlank()
+                                        ) {
+                                            Text("Upload CSV")
+                                        }
+                                    }
+
+                                    bulkUploadResult?.let { result ->
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (result.invalidRows == 0) Color(0xFFE8F5E9) else Color(0xFFFFF3E0),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(modifier = Modifier.padding(12.dp)) {
+                                                Text(
+                                                    text = "Upload Summary: ${result.validRows} added, ${result.invalidRows} errors",
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (result.invalidRows == 0) Color(0xFF2E7D32) else Color(0xFFE65100)
+                                                )
+                                                result.errors.take(3).forEach { err ->
+                                                    Text(text = "• $err", style = MaterialTheme.typography.bodySmall, color = Color(0xFFC62828))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    "PROFILE" -> {
+                        item {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("vendor_profile_details_card"),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(2.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        text = "Demo Vendor Credentials",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                    )
+
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFFFFF3E0),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Text("DEMO ACCOUNT DETAILS", fontWeight = FontWeight.ExtraBold, color = Color(0xFFE65100), fontSize = 11.sp)
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text("Vendor ID: ${vendor?.id ?: DemoVendorData.DEMO_VENDOR_1_ID}", style = MaterialTheme.typography.bodySmall)
+                                            Text("User ID: ${vendor?.userId ?: DemoVendorData.DEMO_USER_1_ID}", style = MaterialTheme.typography.bodySmall)
+                                            Text("Email: ${vendor?.email ?: DemoVendorData.DEMO_VENDOR_1.email}", style = MaterialTheme.typography.bodySmall)
+                                            Text("Password: ${DemoVendorData.DEMO_PASSWORD}", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+
+                                    HorizontalDivider()
+
+                                    Text(
+                                        text = "Business Profile",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    Text("Business Name: ${vendor?.businessName ?: DemoVendorData.DEMO_VENDOR_1.businessName}", style = MaterialTheme.typography.bodyMedium)
+                                    Text("Contact Person: ${vendor?.contactName ?: DemoVendorData.DEMO_VENDOR_1.contactName}", style = MaterialTheme.typography.bodyMedium)
+                                    Text("Phone: ${vendor?.phone ?: DemoVendorData.DEMO_VENDOR_1.phone}", style = MaterialTheme.typography.bodyMedium)
+                                    Text("Address: ${vendor?.address ?: DemoVendorData.DEMO_VENDOR_1.address}", style = MaterialTheme.typography.bodyMedium)
+                                    Text("Market: ${vendor?.marketHub ?: DemoVendorData.DEMO_VENDOR_1.marketHub}", style = MaterialTheme.typography.bodyMedium)
+                                    Text("City / State: ${vendor?.city ?: DemoVendorData.DEMO_VENDOR_1.city}, ${vendor?.state ?: DemoVendorData.DEMO_VENDOR_1.state}", style = MaterialTheme.typography.bodyMedium)
+                                    Text("Status: ${vendor?.status ?: "ACTIVE"}", fontWeight = FontWeight.Bold, color = Color(0xFF2E7D32))
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                    OutlinedButton(
+                                        onClick = onResetDemoData,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Reset Demo Inventory (30 Nigerian Foodstuffs)")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Add or Edit Item Dialog
+    if (isAddingItem || editingItem != null) {
+        val isEdit = editingItem != null
+        var name by remember { mutableStateOf(editingItem?.productName ?: "") }
+        var category by remember { mutableStateOf(editingItem?.category ?: "Grains & Tubers") }
+        var unit by remember { mutableStateOf(editingItem?.unit ?: "kg") }
+        var priceStr by remember { mutableStateOf(editingItem?.price?.toInt()?.toString() ?: "") }
+        var stockStr by remember { mutableStateOf(editingItem?.stockQuantity?.toString() ?: "50") }
+
+        Dialog(onDismissRequest = {
+            isAddingItem = false
+            editingItem = null
+        }) {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = if (isEdit) "Edit Inventory Item" else "Add New Inventory Item",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Product Name (e.g. Egusi, Titus Fish)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = { category = it },
+                        label = { Text("Category (e.g. Grains & Tubers, Proteins)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = unit,
+                            onValueChange = { unit = it },
+                            label = { Text("Unit (kg, tuber)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+
+                        OutlinedTextField(
+                            value = priceStr,
+                            onValueChange = { priceStr = it },
+                            label = { Text("Price (₦)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = stockStr,
+                        onValueChange = { stockStr = it },
+                        label = { Text("Stock Quantity") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = {
+                            isAddingItem = false
+                            editingItem = null
+                        }) {
+                            Text("Cancel")
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Button(
+                            onClick = {
+                                val price = priceStr.toDoubleOrNull() ?: 1000.0
+                                val stock = stockStr.toIntOrNull() ?: 50
+                                val itemToSave = editingItem?.copy(
+                                    productName = name,
+                                    category = category,
+                                    unit = unit,
+                                    price = price,
+                                    stockQuantity = stock
+                                ) ?: VendorInventoryEntity(
+                                    vendorId = vendor?.id ?: DemoVendorData.DEMO_VENDOR_ID,
+                                    productName = name,
+                                    category = category,
+                                    unit = unit,
+                                    price = price,
+                                    stockQuantity = stock,
+                                    isDemo = true
+                                )
+                                onSaveItem(itemToSave)
+                                isAddingItem = false
+                                editingItem = null
+                            },
+                            enabled = name.isNotBlank()
+                        ) {
+                            Text("Save Item")
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Decline Reason Dialog
+        if (decliningOrderId != null) {
+            val reqId = decliningOrderId!!
+            Dialog(onDismissRequest = { decliningOrderId = null }) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(
+                            text = "Decline Shopping Request",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Specify a reason so the customer receives an instant notification with details:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val quickReasons = listOf(
+                            "Items out of stock",
+                            "Market stall closed early",
+                            "Bulk order too large for today",
+                            "Delivery address outside delivery zone"
+                        )
+
+                        quickReasons.forEach { reason ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterChip(
+                                    selected = declineReason == reason,
+                                    onClick = { declineReason = reason },
+                                    label = { Text(reason, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = declineReason,
+                            onValueChange = { declineReason = it },
+                            label = { Text("Custom Reason") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = { decliningOrderId = null }) {
+                                Text("Cancel")
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = {
+                                    updateStatus(reqId, "REJECTED", declineReason, "", "", "")
+                                    decliningOrderId = null
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                            ) {
+                                Text("Confirm Decline")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Dispatch Rider Dialog
+        if (dispatchingOrderId != null) {
+            val reqId = dispatchingOrderId!!
+            Dialog(onDismissRequest = { dispatchingOrderId = null }) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(
+                            text = "Dispatch Rider Details",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFFE65100)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "The customer will receive an alert with the rider's phone number for smooth delivery handoff:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedTextField(
+                            value = dispatchName,
+                            onValueChange = { dispatchName = it },
+                            label = { Text("Rider / Courier Name") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedTextField(
+                            value = dispatchPhone,
+                            onValueChange = { dispatchPhone = it },
+                            label = { Text("Rider Phone Number") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedTextField(
+                            value = dispatchReference,
+                            onValueChange = { dispatchReference = it },
+                            label = { Text("Waybill / Tracking Reference") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = { dispatchingOrderId = null }) {
+                                Text("Cancel")
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = {
+                                    updateStatus(
+                                        reqId,
+                                        "OUT_FOR_DELIVERY",
+                                        null,
+                                        dispatchName.ifBlank { "Ahmed Express Delivery" },
+                                        dispatchPhone.ifBlank { "0800 123 4567" },
+                                        dispatchReference.ifBlank { "DSP-${reqId.takeLast(6).uppercase()}" }
+                                    )
+                                    dispatchingOrderId = null
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100))
+                            ) {
+                                Text("Confirm Dispatch")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Revalidation Check Result Dialog
+        if (revalidateDialogInfo != null) {
+            val (_, messages) = revalidateDialogInfo!!
+            Dialog(onDismissRequest = { revalidateDialogInfo = null }) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (messages.isEmpty()) Icons.Default.CheckCircle else Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = if (messages.isEmpty()) Color(0xFF2E7D32) else Color(0xFFE65100),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (messages.isEmpty()) "Prices & Stock Match" else "Inventory Changes Detected",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        if (messages.isEmpty()) {
+                            Text(
+                                text = "All items in this customer request perfectly match your current live catalog prices and stock availability.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        } else {
+                            Text(
+                                text = "The following differences were found compared to when the customer submitted this order:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            messages.forEach { msg ->
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0xFFFFF3E0),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "• $msg",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFE65100),
+                                        modifier = Modifier.padding(8.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Button(onClick = { revalidateDialogInfo = null }) {
+                                Text("Close")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

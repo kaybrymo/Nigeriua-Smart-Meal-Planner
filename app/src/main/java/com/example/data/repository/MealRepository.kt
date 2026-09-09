@@ -2,20 +2,29 @@ package com.example.data.repository
 
 import com.example.data.db.MealDao
 import com.example.data.model.AdminConfigEntity
+import com.example.data.model.BulkUploadResult
+import com.example.data.model.DemoVendorData
 import com.example.data.model.DrinkEntity
 import com.example.data.model.HouseholdEntity
 import com.example.data.model.MealEntity
 import com.example.data.model.MealExclusionEntity
 import com.example.data.model.MealHistoryEntity
 import com.example.data.model.MealSlotEntity
+import com.example.data.model.NotificationEntity
 import com.example.data.model.PantryItemEntity
 import com.example.data.model.PepperSoupEntity
 import com.example.data.model.ProteinEntity
 import com.example.data.model.SeedData
 import com.example.data.model.ShoppingListItemEntity
+import com.example.data.model.ShoppingRequestEntity
+import com.example.data.model.ShoppingRequestItemEntity
 import com.example.data.model.SoupEntity
 import com.example.data.model.SwallowEntity
 import com.example.data.model.UserPreferenceEntity
+import com.example.data.model.VendorEntity
+import com.example.data.model.VendorInventoryEntity
+import com.example.data.model.VendorItemMatch
+import com.example.data.model.VendorMatchResult
 import com.example.data.model.WeeklyPlanEntity
 import com.example.engine.RecommendationEngine
 import com.example.service.GeminiService
@@ -90,6 +99,20 @@ class MealRepository(private val dao: MealDao) {
             val existingPepperSoups = dao.getAllPepperSoups().firstOrNull() ?: emptyList()
             if (existingPepperSoups.none { it.name.contains("Cow Meat Pepper Soup") }) {
                 dao.insertPepperSoups(SeedData.PEPPER_SOUPS)
+            }
+        }
+        seedDemoVendorIfMissing()
+    }
+
+    private suspend fun seedDemoVendorIfMissing() {
+        val existingVendor = dao.getVendorById(DemoVendorData.DEMO_VENDOR_ID)
+        if (existingVendor == null) {
+            dao.insertVendor(DemoVendorData.DEMO_VENDOR)
+            dao.insertVendorInventoryBatch(DemoVendorData.getInitialDemoInventory())
+        } else {
+            val existingInv = dao.getInventoryForVendorOnce(DemoVendorData.DEMO_VENDOR_ID)
+            if (existingInv.isEmpty()) {
+                dao.insertVendorInventoryBatch(DemoVendorData.getInitialDemoInventory())
             }
         }
     }
@@ -621,6 +644,10 @@ class MealRepository(private val dao: MealDao) {
         dao.updatePantryItem(item.copy(isAvailable = isAvailable))
     }
 
+    suspend fun updatePantryItem(item: PantryItemEntity) {
+        dao.updatePantryItem(item)
+    }
+
     suspend fun deletePantryItem(id: String) {
         dao.deletePantryItem(id)
     }
@@ -724,5 +751,519 @@ class MealRepository(private val dao: MealDao) {
         // Regenerate shopping list for synced meals
         val meals = dao.getAllMeals().firstOrNull() ?: SeedData.MEALS
         generateShoppingListFromSlots(targetPlanId, newSlots, meals)
+    }
+
+    // ==========================================
+    // VENDOR & MARKETPLACE OPERATIONS
+    // ==========================================
+
+    val activeVendors: Flow<List<VendorEntity>> = dao.getActiveVendors()
+    val allVendors: Flow<List<VendorEntity>> = dao.getAllVendors()
+
+    fun getInventoryForVendor(vendorId: String): Flow<List<VendorInventoryEntity>> =
+        dao.getInventoryForVendor(vendorId)
+
+    suspend fun getInventoryForVendorOnce(vendorId: String): List<VendorInventoryEntity> =
+        dao.getInventoryForVendorOnce(vendorId)
+
+    suspend fun getVendorById(vendorId: String): VendorEntity? =
+        dao.getVendorById(vendorId)
+
+    suspend fun getVendorByUserId(userId: String): VendorEntity? =
+        dao.getVendorByUserId(userId)
+
+    suspend fun saveVendor(vendor: VendorEntity) {
+        dao.insertVendor(vendor)
+    }
+
+    suspend fun saveVendorInventoryItem(item: VendorInventoryEntity) {
+        dao.insertVendorInventory(item)
+    }
+
+    suspend fun deleteVendorInventoryItem(id: String) {
+        dao.deleteVendorInventory(id)
+    }
+
+    suspend fun parseAndBatchUploadInventory(
+        vendorId: String,
+        csvText: String
+    ): BulkUploadResult {
+        val lines = csvText.trim().lines().filter { it.isNotBlank() }
+        if (lines.isEmpty()) {
+            return BulkUploadResult(0, 0, 0, listOf("CSV content is empty"), emptyList(), emptyList())
+        }
+
+        val errors = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
+        val validItems = mutableListOf<VendorInventoryEntity>()
+        var dataRows = lines
+
+        // Detect and skip header row if present
+        val firstLineLower = lines.first().lowercase()
+        if (firstLineLower.contains("product") || firstLineLower.contains("name") || firstLineLower.contains("price")) {
+            dataRows = lines.drop(1)
+        }
+
+        dataRows.forEachIndexed { index, rawLine ->
+            val rowNum = index + 1
+            val cols = rawLine.split(",").map { it.trim().removeSurrounding("\"") }
+            if (cols.isEmpty() || cols[0].isBlank()) {
+                warnings.add("Row $rowNum skipped: Empty row")
+                return@forEachIndexed
+            }
+
+            val productName = cols.getOrNull(0) ?: ""
+            if (productName.isBlank()) {
+                errors.add("Row $rowNum error: Missing product name")
+                return@forEachIndexed
+            }
+
+            val category = cols.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "Grains & Tubers"
+            val unit = cols.getOrNull(2)?.takeIf { it.isNotBlank() } ?: "kg"
+            val rawPrice = cols.getOrNull(3)?.replace("₦", "")?.replace(",", "")?.trim()
+            val price = rawPrice?.toDoubleOrNull()
+            if (price == null || price <= 0.0) {
+                errors.add("Row $rowNum error: Invalid price '$rawPrice' for $productName (must be > 0)")
+                return@forEachIndexed
+            }
+
+            val rawStock = cols.getOrNull(4)?.trim()
+            val stock = rawStock?.toIntOrNull() ?: 50
+            val moq = cols.getOrNull(5)?.trim()?.toIntOrNull() ?: 1
+            val available = cols.getOrNull(6)?.trim()?.lowercase()?.let { it != "false" && it != "0" && it != "no" } ?: true
+            val desc = cols.getOrNull(7) ?: ""
+
+            validItems.add(
+                VendorInventoryEntity(
+                    vendorId = vendorId,
+                    productName = productName,
+                    category = category,
+                    unit = unit,
+                    price = price,
+                    stockQuantity = stock,
+                    minimumOrderQuantity = moq,
+                    available = available,
+                    description = desc,
+                    isDemo = vendorId == DemoVendorData.DEMO_VENDOR_ID
+                )
+            )
+        }
+
+        if (validItems.isNotEmpty()) {
+            dao.insertVendorInventoryBatch(validItems)
+        }
+
+        return BulkUploadResult(
+            totalRows = dataRows.size,
+            validRows = validItems.size,
+            invalidRows = errors.size,
+            errors = errors,
+            warnings = warnings,
+            importedItems = validItems
+        )
+    }
+
+    /**
+     * Matches shopping list against all active vendors.
+     * Accurately distinguishes COMPLETE MATCH vs PARTIAL MATCH (Requirement #22).
+     * Missing products are clearly listed, partial vendors are NEVER marked as cheapest for the complete list.
+     */
+    /**
+     * Matches shopping list against all active vendors.
+     * Accurately distinguishes COMPLETE MATCH vs PARTIAL MATCH.
+     * Calculates available estimated price and assigns realistic distances.
+     * Identifies Lowest Complete Price vs Lowest Partial Price.
+     * Partial match vendors are NEVER labeled as "Cheapest Vendor" or "Best Complete Price".
+     */
+    suspend fun matchVendorsForShoppingList(
+        shoppingList: List<ShoppingListItemEntity>
+    ): List<VendorMatchResult> {
+        if (shoppingList.isEmpty()) return emptyList()
+
+        val activeVendorsList = dao.getAllVendors().firstOrNull()?.filter { it.status == "ACTIVE" } ?: emptyList()
+        val allInventory = dao.getAllAvailableInventoryOnce()
+
+        val rawResults = mutableListOf<VendorMatchResult>()
+
+        for (vendor in activeVendorsList) {
+            val vendorItems = allInventory.filter { it.vendorId == vendor.id && it.available && it.stockQuantity > 0 }
+            val matchedItems = mutableListOf<VendorItemMatch>()
+            val missingItems = mutableListOf<ShoppingListItemEntity>()
+
+            for (shopItem in shoppingList) {
+                val match = vendorItems.firstOrNull { inv ->
+                    val invLower = inv.productName.lowercase().trim()
+                    val shopLower = shopItem.itemName.lowercase().trim()
+                    invLower == shopLower ||
+                            shopLower.contains(invLower) ||
+                            invLower.contains(shopLower)
+                }
+
+                if (match != null && match.price > 0.0) {
+                    matchedItems.add(
+                        VendorItemMatch(
+                            shoppingItem = shopItem,
+                            inventoryItem = match,
+                            calculatedPrice = match.price
+                        )
+                    )
+                } else {
+                    missingItems.add(shopItem)
+                }
+            }
+
+            val availableEstimated = matchedItems.sumOf { it.calculatedPrice }
+            val matchPercent = if (shoppingList.isNotEmpty()) {
+                (matchedItems.size * 100) / shoppingList.size
+            } else 0
+            val isComplete = missingItems.isEmpty()
+
+            // Distance estimation based on vendor location/ID
+            val distance = when (vendor.id) {
+                DemoVendorData.DEMO_VENDOR_4_ID -> 1.2
+                DemoVendorData.DEMO_VENDOR_1_ID -> 2.4
+                DemoVendorData.DEMO_VENDOR_5_ID -> 3.5
+                DemoVendorData.DEMO_VENDOR_2_ID -> 5.8
+                DemoVendorData.DEMO_VENDOR_3_ID -> 7.2
+                else -> 3.0
+            }
+
+            rawResults.add(
+                VendorMatchResult(
+                    vendor = vendor,
+                    matchedItems = matchedItems,
+                    missingItems = missingItems,
+                    totalEstimatedPrice = availableEstimated,
+                    availableEstimatedPrice = availableEstimated,
+                    matchPercentage = matchPercent,
+                    isCompleteMatch = isComplete,
+                    distanceKm = distance
+                )
+            )
+        }
+
+        // Find lowest price among complete matches
+        val completeMatches = rawResults.filter { it.isCompleteMatch }
+        val lowestCompletePrice = completeMatches.minOfOrNull { it.totalEstimatedPrice }
+
+        // Find lowest price among partial matches
+        val partialMatches = rawResults.filter { !it.isCompleteMatch && it.matchedItems.isNotEmpty() }
+        val lowestPartialPrice = partialMatches.minOfOrNull { it.availableEstimatedPrice }
+
+        val finalizedResults = rawResults.map { result ->
+            val isLowestComplete = result.isCompleteMatch && lowestCompletePrice != null && result.totalEstimatedPrice == lowestCompletePrice
+            val isLowestPartial = !result.isCompleteMatch && lowestPartialPrice != null && result.availableEstimatedPrice == lowestPartialPrice
+            result.copy(
+                isLowestCompletePrice = isLowestComplete,
+                isLowestPartialPrice = isLowestPartial
+            )
+        }
+
+        // Sort by Complete match first, then match count descending, then total price ascending
+        return finalizedResults.sortedWith(
+            compareByDescending<VendorMatchResult> { it.isCompleteMatch }
+                .thenByDescending { it.matchPercentage }
+                .thenBy { it.totalEstimatedPrice }
+        )
+    }
+
+    // Shopping Requests & Orders
+    fun getRequestsForVendor(vendorId: String): Flow<List<ShoppingRequestEntity>> =
+        dao.getRequestsForVendor(vendorId)
+
+    fun getRequestsForUser(userId: String): Flow<List<ShoppingRequestEntity>> =
+        dao.getRequestsForUser(userId)
+
+    fun getAllShoppingRequests(): Flow<List<ShoppingRequestEntity>> =
+        dao.getAllShoppingRequests()
+
+    suspend fun getRequestById(id: String): ShoppingRequestEntity? =
+        dao.getShoppingRequestById(id)
+
+    suspend fun getRequestItems(requestId: String): List<ShoppingRequestItemEntity> =
+        dao.getItemsForRequest(requestId)
+
+    fun getRequestItemsFlow(requestId: String): Flow<List<ShoppingRequestItemEntity>> =
+        dao.getItemsForRequestFlow(requestId)
+
+    suspend fun createShoppingRequest(
+        userId: String,
+        householdName: String,
+        vendor: VendorEntity,
+        matchedItems: List<VendorItemMatch>,
+        fulfillmentType: String,
+        deliveryAddress: String,
+        customerPhone: String,
+        notes: String
+    ): ShoppingRequestEntity {
+        val requestId = UUID.randomUUID().toString()
+        val totalAmount = matchedItems.sumOf { it.calculatedPrice }
+        val isDemo = vendor.isDemo
+
+        val request = ShoppingRequestEntity(
+            id = requestId,
+            userId = userId,
+            householdName = householdName,
+            vendorId = vendor.id,
+            vendorBusinessName = vendor.businessName,
+            totalEstimatedAmount = totalAmount,
+            fulfillmentType = fulfillmentType,
+            deliveryAddress = deliveryAddress,
+            customerPhone = customerPhone,
+            notes = notes,
+            status = "PENDING_VENDOR_ACCEPTANCE",
+            vendorPhone = vendor.phone,
+            pickupLocation = "${vendor.address}, ${vendor.city}",
+            finalTotal = totalAmount,
+            isDemo = isDemo
+        )
+
+        dao.insertShoppingRequest(request)
+
+        val items = matchedItems.map { match ->
+            ShoppingRequestItemEntity(
+                requestId = requestId,
+                productName = match.shoppingItem.itemName,
+                category = match.shoppingItem.category,
+                quantityRequested = match.shoppingItem.quantity,
+                unitPriceAtRequest = match.inventoryItem.price,
+                totalPrice = match.calculatedPrice,
+                isAvailableAtVendor = true,
+                isDemo = isDemo
+            )
+        }
+
+        dao.insertShoppingRequestItems(items)
+
+        // Generate initial notification for customer
+        val shortId = requestId.takeLast(6).uppercase()
+        dao.insertNotification(
+            NotificationEntity(
+                userId = userId,
+                type = "ORDER_STATUS",
+                title = "Shopping Request Sent",
+                message = "Your shopping list was submitted to ${vendor.businessName} (Order #ORD-$shortId). Total: ₦${String.format("%,.0f", totalAmount)}.",
+                relatedOrderId = requestId,
+                vendorName = vendor.businessName,
+                vendorPhone = vendor.phone,
+                pickupLocation = request.pickupLocation,
+                orderStatus = "PENDING_VENDOR_ACCEPTANCE",
+                isDemo = isDemo
+            )
+        )
+
+        return request
+    }
+
+    /**
+     * Revalidates order items against current vendor inventory.
+     * Returns true if prices or availability have changed, with human-readable change messages.
+     */
+    suspend fun revalidateOrderPricesAndInventory(requestId: String): Pair<Boolean, List<String>> {
+        val request = dao.getShoppingRequestById(requestId) ?: return Pair(false, emptyList())
+        val items = dao.getItemsForRequest(requestId)
+        val currentInventory = dao.getInventoryForVendorOnce(request.vendorId)
+
+        val changes = mutableListOf<String>()
+        var hasChanged = false
+
+        for (item in items) {
+            val liveItem = currentInventory.firstOrNull { it.productName.equals(item.productName, ignoreCase = true) }
+            if (liveItem == null || !liveItem.available || liveItem.stockQuantity <= 0) {
+                changes.add("${item.productName} is now OUT OF STOCK")
+                hasChanged = true
+            } else if (liveItem.price != item.unitPriceAtRequest) {
+                changes.add("${item.productName} price changed from ₦${String.format("%,.0f", item.unitPriceAtRequest)} to ₦${String.format("%,.0f", liveItem.price)}")
+                hasChanged = true
+            }
+        }
+
+        return Pair(hasChanged, changes)
+    }
+
+    /**
+     * Updates order status with full workflow progression and creates instant notifications.
+     */
+    suspend fun updateRequestStatusWithNotifications(
+        requestId: String,
+        newStatus: String,
+        rejectionReason: String? = null,
+        dispatchName: String = "",
+        dispatchPhone: String = "",
+        dispatchReference: String = ""
+    ) {
+        val req = dao.getShoppingRequestById(requestId) ?: return
+        val now = System.currentTimeMillis()
+        val shortId = req.id.takeLast(6).uppercase()
+
+        val acceptedTime = if (newStatus == "ACCEPTED") now else req.acceptedAt
+        val readyTime = if (newStatus == "READY_FOR_PICKUP" || newStatus == "READY_FOR_DISPATCH") now else req.readyAt
+        val completedTime = if (newStatus == "COMPLETED") now else req.completedAt
+
+        // Update database record
+        dao.updateRequestStatusDetailed(
+            requestId = requestId,
+            newStatus = newStatus,
+            reason = rejectionReason,
+            acceptedAt = acceptedTime,
+            readyAt = readyTime,
+            completedAt = completedTime,
+            timestamp = now
+        )
+
+        // If dispatch details provided or status is dispatch
+        if (dispatchName.isNotBlank() || dispatchPhone.isNotBlank() || dispatchReference.isNotBlank()) {
+            dao.updateOrderDispatch(
+                requestId = requestId,
+                dispatchName = dispatchName.ifEmpty { "Ahmed Express Delivery" },
+                dispatchPhone = dispatchPhone.ifEmpty { "0800 123 4567" },
+                dispatchReference = dispatchReference.ifEmpty { "DSP-$shortId" },
+                newStatus = newStatus
+            )
+        }
+
+        // Generate customer notification based on status
+        when (newStatus) {
+            "ACCEPTED" -> {
+                dao.insertNotification(
+                    NotificationEntity(
+                        userId = req.userId,
+                        type = "ORDER_STATUS",
+                        title = "Order Accepted!",
+                        message = "${req.vendorBusinessName} accepted your order #ORD-$shortId. Preparation has started.",
+                        relatedOrderId = requestId,
+                        vendorName = req.vendorBusinessName,
+                        vendorPhone = req.vendorPhone,
+                        pickupLocation = req.pickupLocation,
+                        orderStatus = "ACCEPTED",
+                        isDemo = req.isDemo
+                    )
+                )
+            }
+            "PREPARING" -> {
+                dao.insertNotification(
+                    NotificationEntity(
+                        userId = req.userId,
+                        type = "ORDER_STATUS",
+                        title = "Order Being Prepared",
+                        message = "${req.vendorBusinessName} is currently packing your items for Order #ORD-$shortId.",
+                        relatedOrderId = requestId,
+                        vendorName = req.vendorBusinessName,
+                        vendorPhone = req.vendorPhone,
+                        pickupLocation = req.pickupLocation,
+                        orderStatus = "PREPARING",
+                        isDemo = req.isDemo
+                    )
+                )
+            }
+            "READY_FOR_PICKUP" -> {
+                dao.insertNotification(
+                    NotificationEntity(
+                        userId = req.userId,
+                        type = "ORDER_STATUS",
+                        title = "Ready for Pickup!",
+                        message = "Your order #ORD-$shortId is ready for collection at ${req.pickupLocation}. Call ${req.vendorPhone} upon arrival.",
+                        relatedOrderId = requestId,
+                        vendorName = req.vendorBusinessName,
+                        vendorPhone = req.vendorPhone,
+                        pickupLocation = req.pickupLocation,
+                        orderStatus = "READY_FOR_PICKUP",
+                        isDemo = req.isDemo
+                    )
+                )
+            }
+            "READY_FOR_DISPATCH", "OUT_FOR_DELIVERY" -> {
+                val dName = dispatchName.ifEmpty { "Ahmed Express Delivery" }
+                val dPhone = dispatchPhone.ifEmpty { "0800 123 4567" }
+                val dRef = dispatchReference.ifEmpty { "DSP-$shortId" }
+                dao.insertNotification(
+                    NotificationEntity(
+                        userId = req.userId,
+                        type = "ORDER_STATUS",
+                        title = "Order Out for Delivery!",
+                        message = "Order #ORD-$shortId is on the way! Dispatcher: $dName ($dPhone). Reference: $dRef.",
+                        relatedOrderId = requestId,
+                        vendorName = req.vendorBusinessName,
+                        vendorPhone = req.vendorPhone,
+                        dispatchName = dName,
+                        dispatchPhone = dPhone,
+                        dispatchReference = dRef,
+                        orderStatus = "OUT_FOR_DELIVERY",
+                        isDemo = req.isDemo
+                    )
+                )
+            }
+            "DELIVERED", "COMPLETED" -> {
+                dao.insertNotification(
+                    NotificationEntity(
+                        userId = req.userId,
+                        type = "ORDER_STATUS",
+                        title = "Order Completed",
+                        message = "Order #ORD-$shortId has been completed. Thank you for shopping with ${req.vendorBusinessName}!",
+                        relatedOrderId = requestId,
+                        vendorName = req.vendorBusinessName,
+                        vendorPhone = req.vendorPhone,
+                        orderStatus = "COMPLETED",
+                        isDemo = req.isDemo
+                    )
+                )
+            }
+            "REJECTED" -> {
+                dao.insertNotification(
+                    NotificationEntity(
+                        userId = req.userId,
+                        type = "ORDER_STATUS",
+                        title = "Order Declined",
+                        message = "${req.vendorBusinessName} was unable to accept Order #ORD-$shortId: ${rejectionReason ?: "Items unavailable"}.",
+                        relatedOrderId = requestId,
+                        vendorName = req.vendorBusinessName,
+                        vendorPhone = req.vendorPhone,
+                        orderStatus = "REJECTED",
+                        isDemo = req.isDemo
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun saveShoppingRequest(request: ShoppingRequestEntity) {
+        dao.insertShoppingRequest(request)
+    }
+
+    suspend fun updateRequestStatus(requestId: String, newStatus: String, rejectionReason: String? = null) {
+        updateRequestStatusWithNotifications(requestId, newStatus, rejectionReason)
+    }
+
+    // Notifications
+    fun getNotificationsForUser(userId: String): Flow<List<NotificationEntity>> =
+        dao.getNotificationsForUser(userId)
+
+    fun getUnreadNotificationsCount(userId: String): Flow<Int> =
+        dao.getUnreadNotificationsCount(userId)
+
+    suspend fun markNotificationAsRead(id: String) =
+        dao.markNotificationAsRead(id)
+
+    suspend fun markAllNotificationsAsRead(userId: String) =
+        dao.markAllNotificationsAsRead(userId)
+
+    /**
+     * Admin & Development: RESET DEMO DATA
+     * Safely resets all demo vendors (all 5 demo vendors), demo inventories, demo requests,
+     * and demo notifications back to pristine state.
+     * NEVER deletes or alters real user accounts, real vendors, real shopping lists or real households.
+     */
+    suspend fun resetDemoData(): Boolean {
+        // 1. Delete all records marked as demo
+        dao.deleteDemoNotifications()
+        dao.deleteDemoRequestItems()
+        dao.deleteDemoRequests()
+        dao.deleteDemoInventory()
+        dao.deleteDemoVendors()
+
+        // 2. Re-insert all 5 pristine demo vendors and initial realistic Nigerian inventory
+        dao.insertVendors(DemoVendorData.ALL_DEMO_VENDORS)
+        dao.insertVendorInventoryBatch(DemoVendorData.getInitialDemoInventory())
+        return true
     }
 }

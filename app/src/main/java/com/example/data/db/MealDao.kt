@@ -12,13 +12,18 @@ import com.example.data.model.MealEntity
 import com.example.data.model.MealExclusionEntity
 import com.example.data.model.MealHistoryEntity
 import com.example.data.model.MealSlotEntity
+import com.example.data.model.NotificationEntity
 import com.example.data.model.PantryItemEntity
 import com.example.data.model.PepperSoupEntity
 import com.example.data.model.ProteinEntity
 import com.example.data.model.ShoppingListItemEntity
+import com.example.data.model.ShoppingRequestEntity
+import com.example.data.model.ShoppingRequestItemEntity
 import com.example.data.model.SoupEntity
 import com.example.data.model.SwallowEntity
 import com.example.data.model.UserPreferenceEntity
+import com.example.data.model.VendorEntity
+import com.example.data.model.VendorInventoryEntity
 import com.example.data.model.WeeklyPlanEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -276,4 +281,139 @@ interface MealDao {
 
     @Query("DELETE FROM pantry_foodstuff")
     suspend fun clearPantry()
+
+    // Vendors
+    @Query("SELECT * FROM vendors WHERE status = 'ACTIVE' ORDER BY businessName ASC")
+    fun getActiveVendors(): Flow<List<VendorEntity>>
+
+    @Query("SELECT * FROM vendors ORDER BY businessName ASC")
+    fun getAllVendors(): Flow<List<VendorEntity>>
+
+    @Query("SELECT * FROM vendors WHERE id = :vendorId LIMIT 1")
+    suspend fun getVendorById(vendorId: String): VendorEntity?
+
+    @Query("SELECT * FROM vendors WHERE userId = :userId LIMIT 1")
+    suspend fun getVendorByUserId(userId: String): VendorEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVendor(vendor: VendorEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVendors(vendors: List<VendorEntity>)
+
+    @Update
+    suspend fun updateVendor(vendor: VendorEntity)
+
+    // Vendor Inventory
+    @Query("SELECT * FROM vendor_inventory WHERE vendorId = :vendorId ORDER BY category ASC, productName ASC")
+    fun getInventoryForVendor(vendorId: String): Flow<List<VendorInventoryEntity>>
+
+    @Query("SELECT * FROM vendor_inventory WHERE vendorId = :vendorId")
+    suspend fun getInventoryForVendorOnce(vendorId: String): List<VendorInventoryEntity>
+
+    @Query("SELECT * FROM vendor_inventory WHERE available = 1")
+    suspend fun getAllAvailableInventoryOnce(): List<VendorInventoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVendorInventory(item: VendorInventoryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVendorInventoryBatch(items: List<VendorInventoryEntity>)
+
+    @Update
+    suspend fun updateVendorInventory(item: VendorInventoryEntity)
+
+    @Query("DELETE FROM vendor_inventory WHERE id = :id")
+    suspend fun deleteVendorInventory(id: String)
+
+    // Shopping Requests & Orders
+    @Query("SELECT * FROM shopping_requests WHERE vendorId = :vendorId ORDER BY createdAt DESC")
+    fun getRequestsForVendor(vendorId: String): Flow<List<ShoppingRequestEntity>>
+
+    @Query("SELECT * FROM shopping_requests WHERE userId = :userId ORDER BY createdAt DESC")
+    fun getRequestsForUser(userId: String): Flow<List<ShoppingRequestEntity>>
+
+    @Query("SELECT * FROM shopping_requests ORDER BY createdAt DESC")
+    fun getAllShoppingRequests(): Flow<List<ShoppingRequestEntity>>
+
+    @Query("SELECT * FROM shopping_requests WHERE id = :id LIMIT 1")
+    suspend fun getShoppingRequestById(id: String): ShoppingRequestEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertShoppingRequest(request: ShoppingRequestEntity)
+
+    @Update
+    suspend fun updateShoppingRequest(request: ShoppingRequestEntity)
+
+    @Query("UPDATE shopping_requests SET status = :newStatus, rejectionReason = :reason, updatedAt = :timestamp WHERE id = :requestId")
+    suspend fun updateRequestStatus(requestId: String, newStatus: String, reason: String? = null, timestamp: Long = System.currentTimeMillis())
+
+    @Query("UPDATE shopping_requests SET status = :newStatus, rejectionReason = :reason, acceptedAt = CASE WHEN :acceptedAt > 0 THEN :acceptedAt ELSE acceptedAt END, readyAt = CASE WHEN :readyAt > 0 THEN :readyAt ELSE readyAt END, completedAt = CASE WHEN :completedAt > 0 THEN :completedAt ELSE completedAt END, updatedAt = :timestamp WHERE id = :requestId")
+    suspend fun updateRequestStatusDetailed(
+        requestId: String,
+        newStatus: String,
+        reason: String? = null,
+        acceptedAt: Long = 0L,
+        readyAt: Long = 0L,
+        completedAt: Long = 0L,
+        timestamp: Long = System.currentTimeMillis()
+    )
+
+    @Query("UPDATE shopping_requests SET status = :newStatus, dispatchName = :dispatchName, dispatchPhone = :dispatchPhone, dispatchReference = :dispatchReference, updatedAt = :timestamp WHERE id = :requestId")
+    suspend fun updateOrderDispatch(
+        requestId: String,
+        dispatchName: String,
+        dispatchPhone: String,
+        dispatchReference: String,
+        newStatus: String = "OUT_FOR_DELIVERY",
+        timestamp: Long = System.currentTimeMillis()
+    )
+
+    // Shopping Request Items
+    @Query("SELECT * FROM shopping_request_items WHERE requestId = :requestId")
+    suspend fun getItemsForRequest(requestId: String): List<ShoppingRequestItemEntity>
+
+    @Query("SELECT * FROM shopping_request_items WHERE requestId = :requestId")
+    fun getItemsForRequestFlow(requestId: String): Flow<List<ShoppingRequestItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertShoppingRequestItems(items: List<ShoppingRequestItemEntity>)
+
+    @Update
+    suspend fun updateShoppingRequestItems(items: List<ShoppingRequestItemEntity>)
+
+    // Notifications
+    @Query("SELECT * FROM notifications WHERE userId = :userId ORDER BY createdAt DESC")
+    fun getNotificationsForUser(userId: String): Flow<List<NotificationEntity>>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE userId = :userId AND isRead = 0")
+    fun getUnreadNotificationsCount(userId: String): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNotification(notification: NotificationEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNotifications(notifications: List<NotificationEntity>)
+
+    @Query("UPDATE notifications SET isRead = 1 WHERE id = :id")
+    suspend fun markNotificationAsRead(id: String)
+
+    @Query("UPDATE notifications SET isRead = 1 WHERE userId = :userId")
+    suspend fun markAllNotificationsAsRead(userId: String)
+
+    // Demo Data Management & Reset
+    @Query("DELETE FROM vendor_inventory WHERE isDemo = 1")
+    suspend fun deleteDemoInventory()
+
+    @Query("DELETE FROM shopping_requests WHERE isDemo = 1")
+    suspend fun deleteDemoRequests()
+
+    @Query("DELETE FROM shopping_request_items WHERE isDemo = 1")
+    suspend fun deleteDemoRequestItems()
+
+    @Query("DELETE FROM vendors WHERE isDemo = 1")
+    suspend fun deleteDemoVendors()
+
+    @Query("DELETE FROM notifications WHERE isDemo = 1")
+    suspend fun deleteDemoNotifications()
 }

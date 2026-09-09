@@ -11,13 +11,18 @@ import com.example.data.model.MealEntity
 import com.example.data.model.MealExclusionEntity
 import com.example.data.model.MealHistoryEntity
 import com.example.data.model.MealSlotEntity
+import com.example.data.model.NotificationEntity
 import com.example.data.model.PantryItemEntity
 import com.example.data.model.PepperSoupEntity
 import com.example.data.model.ProteinEntity
 import com.example.data.model.ShoppingListItemEntity
+import com.example.data.model.ShoppingRequestEntity
+import com.example.data.model.ShoppingRequestItemEntity
 import com.example.data.model.SoupEntity
 import com.example.data.model.SwallowEntity
 import com.example.data.model.UserPreferenceEntity
+import com.example.data.model.VendorEntity
+import com.example.data.model.VendorInventoryEntity
 import com.example.data.model.WeeklyPlanEntity
 
 @Database(
@@ -36,9 +41,14 @@ import com.example.data.model.WeeklyPlanEntity
         MealHistoryEntity::class,
         ShoppingListItemEntity::class,
         AdminConfigEntity::class,
-        PantryItemEntity::class
+        PantryItemEntity::class,
+        VendorEntity::class,
+        VendorInventoryEntity::class,
+        ShoppingRequestEntity::class,
+        ShoppingRequestItemEntity::class,
+        NotificationEntity::class
     ],
-    version = 3,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
