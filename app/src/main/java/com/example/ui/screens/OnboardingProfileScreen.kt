@@ -62,12 +62,27 @@ import com.example.data.model.HouseholdEntity
 @Composable
 fun OnboardingProfileScreen(
     currentHousehold: HouseholdEntity?,
-    onSaveProfileAndStart: (name: String, adults: Int, kids: Int, cuisine: String, preferences: List<String>, mixedLanguages: List<String>) -> Unit
+    onSaveProfileAndStart: (name: String, adults: Int, kids: Int, cuisine: String, preferences: List<String>, mixedLanguages: List<String>, state: String, city: String) -> Unit
 ) {
     var householdName by remember { mutableStateOf(currentHousehold?.name ?: "Ibrahim Household") }
     var adultCount by remember { mutableIntStateOf(currentHousehold?.adultCount ?: 2) }
     var kidCount by remember { mutableIntStateOf(currentHousehold?.childrenCount ?: 2) }
     var selectedCuisine by remember { mutableStateOf(currentHousehold?.primaryCuisine ?: "Yoruba") }
+    var selectedState by remember { mutableStateOf(currentHousehold?.state ?: "Lagos") }
+    var selectedCity by remember { mutableStateOf(currentHousehold?.city ?: "Lagos") }
+
+    val nigerianStates = listOf(
+        "Lagos",
+        "Abuja (FCT)",
+        "Oyo",
+        "Rivers",
+        "Enugu",
+        "Kano",
+        "Delta",
+        "Kaduna",
+        "Ogun",
+        "Anambra"
+    )
 
     val cuisines = listOf(
         "Popular across Nigeria",
@@ -334,7 +349,75 @@ fun OnboardingProfileScreen(
                 }
             }
 
-            // Step 3: Regional Culinary Heritage
+            // Step 3: Location / State & City for Nearby Market Search
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(1.dp)
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Text(
+                            text = "State & City Location",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Restricts your market orders to verified vendors in your state and area",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text(
+                            text = "Select State",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            nigerianStates.forEach { state ->
+                                val isSelected = selectedState.equals(state, ignoreCase = true)
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        selectedState = state
+                                        if (state == "Abuja (FCT)") selectedCity = "Abuja"
+                                        else if (state == "Lagos") selectedCity = "Lagos"
+                                        else selectedCity = state
+                                    },
+                                    label = { Text(state, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                                    leadingIcon = if (isSelected) {
+                                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                    } else null
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedTextField(
+                            value = selectedCity,
+                            onValueChange = { selectedCity = it },
+                            label = { Text("City / Town / Local Area") },
+                            placeholder = { Text("e.g. Ikeja, Surulere, Garki, Port Harcourt") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("onboarding_city_input"),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+                }
+            }
+
+            // Step 4: Regional Culinary Heritage
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -520,13 +603,17 @@ fun OnboardingProfileScreen(
                 Button(
                     onClick = {
                         val validName = householdName.trim().ifBlank { "Nigerian Household" }
+                        val validState = selectedState.trim().ifBlank { "Lagos" }
+                        val validCity = selectedCity.trim().ifBlank { validState }
                         onSaveProfileAndStart(
                             validName,
                             adultCount,
                             kidCount,
                             selectedCuisine,
                             selectedGoals.value.toList(),
-                            selectedMixedLanguages.value.toList()
+                            selectedMixedLanguages.value.toList(),
+                            validState,
+                            validCity
                         )
                     },
                     modifier = Modifier

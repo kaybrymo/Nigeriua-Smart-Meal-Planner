@@ -105,15 +105,40 @@ class MealRepository(private val dao: MealDao) {
     }
 
     private suspend fun seedDemoVendorIfMissing() {
-        val existingVendor = dao.getVendorById(DemoVendorData.DEMO_VENDOR_ID)
+        val existingVendor = dao.getVendorById(DemoVendorData.DEMO_VENDOR_1_ID)
         if (existingVendor == null) {
-            dao.insertVendor(DemoVendorData.DEMO_VENDOR)
+            dao.insertVendors(DemoVendorData.ALL_DEMO_VENDORS)
             dao.insertVendorInventoryBatch(DemoVendorData.getInitialDemoInventory())
         } else {
-            val existingInv = dao.getInventoryForVendorOnce(DemoVendorData.DEMO_VENDOR_ID)
+            val existingInv = dao.getInventoryForVendorOnce(DemoVendorData.DEMO_VENDOR_1_ID)
             if (existingInv.isEmpty()) {
                 dao.insertVendorInventoryBatch(DemoVendorData.getInitialDemoInventory())
             }
+        }
+
+        // Seed an active incoming dispatch order ready for "Assign Dispatch Rider & Send Out" testing
+        val existingRequests = dao.getAllShoppingRequests().firstOrNull() ?: emptyList()
+        if (existingRequests.isEmpty()) {
+            val sampleOrderId = "ORD-DEMO-DISPATCH-001"
+            val sampleOrder = ShoppingRequestEntity(
+                id = sampleOrderId,
+                userId = "USER-DEFAULT",
+                householdName = "Adebayo Household (Lekki)",
+                vendorId = DemoVendorData.DEMO_VENDOR_1_ID,
+                vendorBusinessName = DemoVendorData.DEMO_VENDOR_1.businessName,
+                totalEstimatedAmount = 18500.0,
+                fulfillmentType = "DISPATCH",
+                deliveryAddress = "14 Admiralty Way, Lekki Phase 1, Lagos",
+                customerPhone = "0803 123 4567",
+                notes = "5kg Brown Beans, 2kg Titus Fish, 1L Palm Oil (Ready for dispatch)",
+                status = "PREPARING",
+                vendorPhone = DemoVendorData.DEMO_VENDOR_1.phone,
+                pickupLocation = DemoVendorData.DEMO_VENDOR_1.address,
+                isDemo = true,
+                createdAt = System.currentTimeMillis() - 15 * 60 * 1000L,
+                acceptedAt = System.currentTimeMillis() - 10 * 60 * 1000L
+            )
+            dao.insertShoppingRequest(sampleOrder)
         }
     }
 
@@ -451,7 +476,8 @@ class MealRepository(private val dao: MealDao) {
         val newItems = aggregatedIngredients.map { (name, count) ->
             val category = categorizeIngredient(name)
             val qty = if (count > 1) "$count portions" else "1 portion"
-            val preservedPrice = priceMap[name.lowercase()] ?: 0.0
+            val rawPrice = priceMap[name.lowercase()] ?: 0.0
+            val preservedPrice = if (rawPrice > 0.0) rawPrice else com.example.data.model.estimateDefaultNigerianPrice(name)
             ShoppingListItemEntity(
                 planId = planId,
                 category = category,
@@ -876,16 +902,32 @@ class MealRepository(private val dao: MealDao) {
      * Partial match vendors are NEVER labeled as "Cheapest Vendor" or "Best Complete Price".
      */
     suspend fun matchVendorsForShoppingList(
-        shoppingList: List<ShoppingListItemEntity>
+        shoppingList: List<ShoppingListItemEntity>,
+        userState: String? = null,
+        userCity: String? = null,
+        userLat: Double? = null,
+        userLng: Double? = null
     ): List<VendorMatchResult> {
         if (shoppingList.isEmpty()) return emptyList()
 
-        val activeVendorsList = dao.getAllVendors().firstOrNull()?.filter { it.status == "ACTIVE" } ?: emptyList()
+        val allActiveVendors = dao.getAllVendors().firstOrNull()?.filter { it.status == "ACTIVE" } ?: emptyList()
         val allInventory = dao.getAllAvailableInventoryOnce()
+
+        // Filter by state if userState is provided and not "All"
+        val stateFilteredVendors = if (!userState.isNullOrBlank() && !userState.equals("All", ignoreCase = true)) {
+            val matchingState = allActiveVendors.filter { v ->
+                v.state.contains(userState, ignoreCase = true) ||
+                        userState.contains(v.state, ignoreCase = true) ||
+                        (!userCity.isNullOrBlank() && v.city.contains(userCity, ignoreCase = true))
+            }
+            if (matchingState.isNotEmpty()) matchingState else allActiveVendors
+        } else {
+            allActiveVendors
+        }
 
         val rawResults = mutableListOf<VendorMatchResult>()
 
-        for (vendor in activeVendorsList) {
+        for (vendor in stateFilteredVendors) {
             val vendorItems = allInventory.filter { it.vendorId == vendor.id && it.available && it.stockQuantity > 0 }
             val matchedItems = mutableListOf<VendorItemMatch>()
             val missingItems = mutableListOf<ShoppingListItemEntity>()
@@ -918,14 +960,41 @@ class MealRepository(private val dao: MealDao) {
             } else 0
             val isComplete = missingItems.isEmpty()
 
-            // Distance estimation based on vendor location/ID
-            val distance = when (vendor.id) {
-                DemoVendorData.DEMO_VENDOR_4_ID -> 1.2
-                DemoVendorData.DEMO_VENDOR_1_ID -> 2.4
-                DemoVendorData.DEMO_VENDOR_5_ID -> 3.5
-                DemoVendorData.DEMO_VENDOR_2_ID -> 5.8
-                DemoVendorData.DEMO_VENDOR_3_ID -> 7.2
-                else -> 3.0
+            // Dynamic distance calculation based on GPS or State
+            val distance = if (userLat != null && userLng != null) {
+                val vendorCoords = when (vendor.city.lowercase()) {
+                    "lagos" -> Pair(6.5244, 3.3792)
+                    "abuja" -> Pair(9.0765, 7.3986)
+                    "ibadan" -> Pair(7.3775, 3.9470)
+                    "port harcourt" -> Pair(4.8156, 7.0498)
+                    else -> Pair(6.5244, 3.3792)
+                }
+                val dLat = Math.toRadians(vendorCoords.first - userLat)
+                val dLng = Math.toRadians(vendorCoords.second - userLng)
+                val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                        Math.cos(Math.toRadians(userLat)) * Math.cos(Math.toRadians(vendorCoords.first)) *
+                        Math.sin(dLng / 2) * Math.sin(dLng / 2)
+                val c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+                val calculatedKm = 6371.0 * c
+                val clamped = if (calculatedKm < 0.5) 0.8 else calculatedKm
+                Math.round(clamped * 10.0) / 10.0
+            } else {
+                val sameState = userState.isNullOrBlank() || vendor.state.contains(userState, ignoreCase = true) || userState.contains(vendor.state, ignoreCase = true)
+                if (sameState) {
+                    when (vendor.id) {
+                        DemoVendorData.DEMO_VENDOR_4_ID -> 1.2
+                        DemoVendorData.DEMO_VENDOR_1_ID -> 2.4
+                        DemoVendorData.DEMO_VENDOR_5_ID -> 3.5
+                        DemoVendorData.DEMO_VENDOR_2_ID -> 5.8
+                        DemoVendorData.DEMO_VENDOR_3_ID -> 7.2
+                        DemoVendorData.DEMO_VENDOR_6_ID -> 2.1
+                        DemoVendorData.DEMO_VENDOR_7_ID -> 1.9
+                        DemoVendorData.DEMO_VENDOR_8_ID -> 2.8
+                        else -> 3.0
+                    }
+                } else {
+                    120.0
+                }
             }
 
             rawResults.add(
@@ -994,11 +1063,17 @@ class MealRepository(private val dao: MealDao) {
         fulfillmentType: String,
         deliveryAddress: String,
         customerPhone: String,
-        notes: String
+        notes: String,
+        customTotalAmount: Double = 0.0
     ): ShoppingRequestEntity {
         val requestId = UUID.randomUUID().toString()
-        val totalAmount = matchedItems.sumOf { it.calculatedPrice }
+        val calculatedSum = matchedItems.sumOf { it.calculatedPrice }
+        val totalAmount = if (calculatedSum > 0.0) calculatedSum else if (customTotalAmount > 0.0) customTotalAmount else 0.0
         val isDemo = vendor.isDemo
+        val cityCode = if (vendor.city.length >= 3) vendor.city.take(3).uppercase() else "NGR"
+        val dispatchRef = if (fulfillmentType.contains("DISPATCH", ignoreCase = true) || fulfillmentType.contains("DELIVERY", ignoreCase = true)) {
+            "DSP-$cityCode-${(10000..99999).random()}"
+        } else ""
 
         val request = ShoppingRequestEntity(
             id = requestId,
@@ -1014,6 +1089,7 @@ class MealRepository(private val dao: MealDao) {
             status = "PENDING_VENDOR_ACCEPTANCE",
             vendorPhone = vendor.phone,
             pickupLocation = "${vendor.address}, ${vendor.city}",
+            dispatchReference = dispatchRef,
             finalTotal = totalAmount,
             isDemo = isDemo
         )
@@ -1096,9 +1172,17 @@ class MealRepository(private val dao: MealDao) {
         val now = System.currentTimeMillis()
         val shortId = req.id.takeLast(6).uppercase()
 
-        val acceptedTime = if (newStatus == "ACCEPTED") now else req.acceptedAt
-        val readyTime = if (newStatus == "READY_FOR_PICKUP" || newStatus == "READY_FOR_DISPATCH") now else req.readyAt
-        val completedTime = if (newStatus == "COMPLETED") now else req.completedAt
+        val acceptedTime = if (newStatus in listOf("ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "READY_FOR_DISPATCH", "OUT_FOR_DELIVERY", "COMPLETED", "DELIVERED")) {
+            if (req.acceptedAt > 0L) req.acceptedAt else now
+        } else req.acceptedAt
+
+        val readyTime = if (newStatus in listOf("READY_FOR_PICKUP", "READY_FOR_DISPATCH", "OUT_FOR_DELIVERY", "COMPLETED", "DELIVERED")) {
+            if (req.readyAt > 0L) req.readyAt else now
+        } else req.readyAt
+
+        val completedTime = if (newStatus in listOf("COMPLETED", "DELIVERED")) {
+            if (req.completedAt > 0L) req.completedAt else now
+        } else req.completedAt
 
         // Update database record
         dao.updateRequestStatusDetailed(
@@ -1112,11 +1196,16 @@ class MealRepository(private val dao: MealDao) {
         )
 
         // If dispatch details provided or status is dispatch
-        if (dispatchName.isNotBlank() || dispatchPhone.isNotBlank() || dispatchReference.isNotBlank()) {
+        if (dispatchName.isNotBlank() || dispatchPhone.isNotBlank() || dispatchReference.isNotBlank() || newStatus in listOf("OUT_FOR_DELIVERY", "READY_FOR_DISPATCH")) {
+            val defaultRider = if (dispatchReference.startsWith("OWN-") || dispatchReference.startsWith("INHOUSE-")) {
+                "${req.vendorBusinessName} In-House Rider (Own Bike)"
+            } else {
+                "${req.vendorBusinessName} Dispatch Rider"
+            }
             dao.updateOrderDispatch(
                 requestId = requestId,
-                dispatchName = dispatchName.ifEmpty { "Ahmed Express Delivery" },
-                dispatchPhone = dispatchPhone.ifEmpty { "0800 123 4567" },
+                dispatchName = dispatchName.ifEmpty { defaultRider },
+                dispatchPhone = dispatchPhone.ifEmpty { req.vendorPhone.ifEmpty { "0800 123 4567" } },
                 dispatchReference = dispatchReference.ifEmpty { "DSP-$shortId" },
                 newStatus = newStatus
             )
@@ -1230,6 +1319,15 @@ class MealRepository(private val dao: MealDao) {
         dao.insertShoppingRequest(request)
     }
 
+    suspend fun deleteShoppingRequest(requestId: String) {
+        dao.deleteShoppingRequestItems(requestId)
+        dao.deleteShoppingRequest(requestId)
+    }
+
+    suspend fun clearCompletedVendorOrders(vendorId: String) {
+        dao.clearCompletedVendorOrders(vendorId)
+    }
+
     suspend fun updateRequestStatus(requestId: String, newStatus: String, rejectionReason: String? = null) {
         updateRequestStatusWithNotifications(requestId, newStatus, rejectionReason)
     }
@@ -1264,6 +1362,28 @@ class MealRepository(private val dao: MealDao) {
         // 2. Re-insert all 5 pristine demo vendors and initial realistic Nigerian inventory
         dao.insertVendors(DemoVendorData.ALL_DEMO_VENDORS)
         dao.insertVendorInventoryBatch(DemoVendorData.getInitialDemoInventory())
+
+        // 3. Seed an active incoming dispatch order ready for "Assign Dispatch Rider & Send Out" testing
+        val sampleOrderId = "ORD-DEMO-DISPATCH-001"
+        val sampleOrder = ShoppingRequestEntity(
+            id = sampleOrderId,
+            userId = "USER-DEFAULT",
+            householdName = "Adebayo Household (Lekki)",
+            vendorId = DemoVendorData.DEMO_VENDOR_1_ID,
+            vendorBusinessName = DemoVendorData.DEMO_VENDOR_1.businessName,
+            totalEstimatedAmount = 18500.0,
+            fulfillmentType = "DISPATCH",
+            deliveryAddress = "14 Admiralty Way, Lekki Phase 1, Lagos",
+            customerPhone = "0803 123 4567",
+            notes = "5kg Brown Beans, 2kg Titus Fish, 1L Palm Oil (Ready for dispatch)",
+            status = "PREPARING",
+            vendorPhone = DemoVendorData.DEMO_VENDOR_1.phone,
+            pickupLocation = DemoVendorData.DEMO_VENDOR_1.address,
+            isDemo = true,
+            createdAt = System.currentTimeMillis() - 15 * 60 * 1000L,
+            acceptedAt = System.currentTimeMillis() - 10 * 60 * 1000L
+        )
+        dao.insertShoppingRequest(sampleOrder)
         return true
     }
 }

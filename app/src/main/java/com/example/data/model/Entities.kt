@@ -74,6 +74,8 @@ data class HouseholdEntity(
     val childrenCount: Int = 2,
     val primaryCuisine: String = "Yoruba",
     val secondaryCuisine: String = "Popular across Nigeria",
+    val state: String = "Lagos",
+    val city: String = "Lagos",
     val isCurrent: Boolean = true,
     val createdAt: Long = System.currentTimeMillis()
 )

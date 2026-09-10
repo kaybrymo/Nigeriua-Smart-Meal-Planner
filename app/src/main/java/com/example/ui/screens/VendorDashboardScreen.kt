@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.ListAlt
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Phone
@@ -93,6 +97,7 @@ fun VendorDashboardScreen(
     onRevalidateOrder: ((requestId: String, onResult: (Boolean, List<String>) -> Unit) -> Unit)? = null,
     onSwitchDemoVendor: ((String) -> Unit)? = null,
     onResetDemoData: () -> Unit,
+    onCreateSampleOrder: (() -> Unit)? = null,
     onSwitchToShopper: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -108,10 +113,34 @@ fun VendorDashboardScreen(
     var decliningOrderId by remember { mutableStateOf<String?>(null) }
     var declineReason by remember { mutableStateOf("Items out of stock") }
     var dispatchingOrderId by remember { mutableStateOf<String?>(null) }
-    var dispatchName by remember { mutableStateOf("Ahmed Express Delivery") }
-    var dispatchPhone by remember { mutableStateOf("0800 123 4567") }
+    var isOwnBikeMode by remember { mutableStateOf(true) }
+    var dispatchName by remember { mutableStateOf("") }
+    var dispatchPhone by remember { mutableStateOf("") }
     var dispatchReference by remember { mutableStateOf("") }
     var revalidateDialogInfo by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+
+    val openDispatchDialog: (ShoppingRequestEntity) -> Unit = { req ->
+        dispatchingOrderId = req.id
+        val shortId = req.id.takeLast(6).uppercase()
+        val vName = vendor?.businessName ?: "Store"
+        val vPhone = vendor?.phone?.ifBlank { "0801 234 5678" } ?: "0801 234 5678"
+
+        if (req.dispatchName.isNotBlank() && req.dispatchName != "Ahmed Express Delivery") {
+            dispatchName = req.dispatchName
+            dispatchPhone = req.dispatchPhone.ifBlank { vPhone }
+            dispatchReference = req.dispatchReference.ifBlank { "OWN-BIKE-$shortId" }
+            isOwnBikeMode = req.dispatchReference.startsWith("OWN-") ||
+                req.dispatchReference.startsWith("INHOUSE-") ||
+                req.dispatchName.contains("In-House", ignoreCase = true) ||
+                req.dispatchName.contains("Own Bike", ignoreCase = true)
+        } else {
+            // Default to Vendor's Own In-House Rider (Vendor has their own bike and doesn't want courier)
+            isOwnBikeMode = true
+            dispatchName = "$vName In-House Rider (Own Bike)"
+            dispatchPhone = vPhone
+            dispatchReference = "OWN-BIKE-$shortId"
+        }
+    }
 
     val updateStatus = { reqId: String, newStatus: String, reason: String?, dName: String, dPhone: String, dRef: String ->
         if (onUpdateOrderStatusDetailed != null) {
@@ -218,15 +247,46 @@ fun VendorDashboardScreen(
                                     }
                                 }
 
-                                OutlinedButton(
-                                    onClick = onSwitchToShopper,
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.testTag("switch_to_shopper_button")
-                                ) {
-                                    Icon(Icons.Default.ShoppingBag, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Shopper Mode", fontSize = 11.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            onResetDemoData()
+                                            Toast.makeText(context, "Demo vendors and inventory reset!", Toast.LENGTH_SHORT).show()
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.testTag("vendor_reset_demo_btn")
+                                    ) {
+                                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(13.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text("Reset Demo", fontSize = 11.sp)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = onSwitchToShopper,
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.testTag("switch_to_shopper_button")
+                                    ) {
+                                        Icon(Icons.Default.ShoppingBag, contentDescription = null, modifier = Modifier.size(13.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text("Shopper Mode", fontSize = 11.sp)
+                                    }
+
+                                    FilledTonalButton(
+                                        onClick = {
+                                            onSwitchToShopper()
+                                            Toast.makeText(context, "Signed out of Vendor Dashboard", Toast.LENGTH_SHORT).show()
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.testTag("vendor_sign_out_button")
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(13.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text("Sign Out", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
 
@@ -451,6 +511,39 @@ fun VendorDashboardScreen(
                                         Text("No incoming customer orders yet", fontWeight = FontWeight.Bold)
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text("Orders placed by households from their 7-day shopping list appear here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (onCreateSampleOrder != null) {
+                                            Spacer(modifier = Modifier.height(16.dp))
+                                            Button(
+                                                onClick = onCreateSampleOrder,
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100)),
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Create Sample Order to Test Dispatch", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Active & Incoming Orders (${incomingRequests.size})",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (onCreateSampleOrder != null) {
+                                        TextButton(onClick = onCreateSampleOrder) {
+                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Add Demo Order", fontSize = 11.sp)
+                                        }
                                     }
                                 }
                             }
@@ -559,42 +652,74 @@ fun VendorDashboardScreen(
                                     }
 
                                     // Action buttons for order lifecycle
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        when (req.status) {
-                                            "PENDING_VENDOR_ACCEPTANCE" -> {
+                                    when (req.status) {
+                                        "PENDING_VENDOR_ACCEPTANCE" -> {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Button(
+                                                        onClick = { updateStatus(req.id, "ACCEPTED", null, "", "", "") },
+                                                        modifier = Modifier.weight(1f),
+                                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    ) {
+                                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text("Accept")
+                                                    }
+
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            decliningOrderId = req.id
+                                                            declineReason = "Items out of stock"
+                                                        },
+                                                        modifier = Modifier.weight(1f),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    ) {
+                                                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text("Decline")
+                                                    }
+                                                }
+
+                                                // Direct Assign Dispatch Rider & Send Out
                                                 Button(
-                                                    onClick = { updateStatus(req.id, "ACCEPTED", null, "", "", "") },
-                                                    modifier = Modifier.weight(1f),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                                                    onClick = { openDispatchDialog(req) },
+                                                    modifier = Modifier.fillMaxWidth().testTag("assign_dispatch_rider_button"),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100)),
                                                     shape = RoundedCornerShape(10.dp)
                                                 ) {
-                                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                    Spacer(modifier = Modifier.width(4.dp))
-                                                    Text("Accept")
+                                                    Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("Assign Dispatch Rider & Send Out", fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+
+                                        "ACCEPTED" -> {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Button(
+                                                    onClick = { openDispatchDialog(req) },
+                                                    modifier = Modifier.fillMaxWidth().testTag("assign_dispatch_rider_button"),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100)),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                ) {
+                                                    Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("Assign Dispatch Rider & Send Out", fontWeight = FontWeight.Bold)
                                                 }
 
                                                 OutlinedButton(
-                                                    onClick = {
-                                                        decliningOrderId = req.id
-                                                        declineReason = "Items out of stock"
-                                                    },
-                                                    modifier = Modifier.weight(1f),
-                                                    shape = RoundedCornerShape(10.dp)
-                                                ) {
-                                                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                    Spacer(modifier = Modifier.width(4.dp))
-                                                    Text("Decline")
-                                                }
-                                            }
-
-                                            "ACCEPTED" -> {
-                                                Button(
                                                     onClick = { updateStatus(req.id, "PREPARING", null, "", "", "") },
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                                     shape = RoundedCornerShape(10.dp)
                                                 ) {
                                                     Icon(Icons.Default.Inventory, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -602,50 +727,118 @@ fun VendorDashboardScreen(
                                                     Text("Start Packing (Set Preparing)")
                                                 }
                                             }
+                                        }
 
-                                            "PREPARING" -> {
-                                                if (req.fulfillmentType.equals("PICKUP", ignoreCase = true)) {
-                                                    Button(
-                                                        onClick = { updateStatus(req.id, "READY_FOR_PICKUP", null, "", "", "") },
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7B1FA2)),
-                                                        shape = RoundedCornerShape(10.dp)
-                                                    ) {
-                                                        Icon(Icons.Default.Store, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text("Mark Ready for Market Stall Pickup")
-                                                    }
-                                                } else {
-                                                    Button(
-                                                        onClick = {
-                                                            dispatchingOrderId = req.id
-                                                            dispatchReference = "DSP-${req.id.takeLast(6).uppercase()}"
-                                                        },
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100)),
-                                                        shape = RoundedCornerShape(10.dp)
-                                                    ) {
-                                                        Icon(Icons.Default.ShoppingBag, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text("Assign Dispatch Rider & Send Out")
-                                                    }
-                                                }
-                                            }
-
-                                            "READY_FOR_PICKUP", "READY_FOR_DISPATCH", "OUT_FOR_DELIVERY" -> {
+                                        "PREPARING" -> {
+                                            if (req.fulfillmentType.equals("PICKUP", ignoreCase = true)) {
                                                 Button(
-                                                    onClick = { updateStatus(req.id, "COMPLETED", null, "", "", "") },
+                                                    onClick = { updateStatus(req.id, "READY_FOR_PICKUP", null, "", "", "") },
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7B1FA2)),
                                                     shape = RoundedCornerShape(10.dp)
                                                 ) {
-                                                    Icon(Icons.Default.Done, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Default.Store, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     Spacer(modifier = Modifier.width(6.dp))
-                                                    Text("Complete & Handover Order")
+                                                    Text("Mark Ready for Market Stall Pickup")
+                                                }
+                                            } else {
+                                                Button(
+                                                    onClick = { openDispatchDialog(req) },
+                                                    modifier = Modifier.fillMaxWidth().testTag("assign_dispatch_rider_button"),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100)),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                ) {
+                                                    Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("Assign Dispatch Rider & Send Out", fontWeight = FontWeight.Bold)
                                                 }
                                             }
+                                        }
 
-                                            "COMPLETED" -> {
+                                        "READY_FOR_PICKUP" -> {
+                                            Button(
+                                                onClick = { updateStatus(req.id, "COMPLETED", null, "", "", "") },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Icon(Icons.Default.Done, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Customer Collected — Complete Order")
+                                            }
+                                        }
+
+                                        "READY_FOR_DISPATCH", "OUT_FOR_DELIVERY" -> {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = Color(0xFFFFF3E0),
+                                                    border = BorderStroke(1.dp, Color(0xFFFFB74D)),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(Icons.Default.LocalShipping, contentDescription = null, tint = Color(0xFFE65100), modifier = Modifier.size(24.dp))
+                                                        Spacer(modifier = Modifier.width(10.dp))
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = "🛵 Out for Delivery",
+                                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                                color = Color(0xFFE65100)
+                                                            )
+                                                            Text(
+                                                                text = "Rider: ${req.dispatchName.ifEmpty { "Assigned Dispatcher" }} • ${req.dispatchPhone.ifEmpty { "0800 123 4567" }}",
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                            Text(
+                                                                text = "Waybill: ${req.dispatchReference.ifEmpty { "DSP-${req.id.takeLast(6).uppercase()}" }}",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                    }
+                                                }
+
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            dispatchingOrderId = req.id
+                                                            dispatchReference = req.dispatchReference.ifEmpty { "DSP-${req.id.takeLast(6).uppercase()}" }
+                                                            dispatchName = req.dispatchName.ifEmpty { "Babatunde Alabi (Gokada)" }
+                                                            dispatchPhone = req.dispatchPhone.ifEmpty { "0803 456 7891" }
+                                                        },
+                                                        modifier = Modifier.weight(1f),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    ) {
+                                                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text("Edit Rider", fontSize = 11.sp)
+                                                    }
+
+                                                    Button(
+                                                        onClick = { updateStatus(req.id, "COMPLETED", null, "", "", "") },
+                                                        modifier = Modifier.weight(1.5f),
+                                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    ) {
+                                                        Icon(Icons.Default.Done, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text("Mark Delivered", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        "COMPLETED" -> {
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
                                                     color = Color(0xFFE8F5E9),
@@ -679,7 +872,6 @@ fun VendorDashboardScreen(
                                                 }
                                             }
                                         }
-                                    }
                                 }
                             }
                         }
@@ -827,7 +1019,10 @@ fun VendorDashboardScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
 
                                     OutlinedButton(
-                                        onClick = onResetDemoData,
+                                        onClick = {
+                                            onResetDemoData()
+                                            Toast.makeText(context, "Demo vendors and inventory reset!", Toast.LENGTH_SHORT).show()
+                                        },
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(10.dp)
                                     ) {
@@ -1045,33 +1240,246 @@ fun VendorDashboardScreen(
         // 2. Dispatch Rider Dialog
         if (dispatchingOrderId != null) {
             val reqId = dispatchingOrderId!!
+            val currentReq = incomingRequests.firstOrNull { it.id == reqId }
+            val shortId = reqId.takeLast(6).uppercase()
+            val vendorStoreName = vendor?.businessName ?: "Store"
+            val vendorContactPhone = vendor?.phone?.ifBlank { "0801 234 5678" } ?: "0801 234 5678"
+
+            val ownRiderPresets: List<Triple<String, String, String>> = listOf(
+                Triple("🏍️ My Own Bike", "$vendorStoreName Rider (In-House Bike)", vendorContactPhone),
+                Triple("🏪 Store Staff", "$vendorStoreName Staff Drop-off", vendorContactPhone),
+                Triple("👨 Store Errand Boy", "Musa (Store Rider)", vendorContactPhone)
+            )
+
+            val courierPresets: List<Triple<String, String, String>> = listOf(
+                Triple("Gokada", "Babatunde Alabi (Gokada)", "0803 456 7891"),
+                Triple("Kwik Delivery", "Emeka Okonkwo (Kwik)", "0812 345 6789"),
+                Triple("MAX.ng Logistics", "Ibrahim Danladi (MAX.ng)", "0809 876 5432"),
+                Triple("Chowdeck Fleet", "Tunde Bakare (Chowdeck)", "0701 234 5678"),
+                Triple("Ahmed Express", "Ahmed Musa (Ahmed Express)", "0800 123 4567")
+            )
+
             Dialog(onDismissRequest = { dispatchingOrderId = null }) {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(6.dp)
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
-                        Text(
-                            text = "Dispatch Rider Details",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFFE65100)
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "The customer will receive an alert with the rider's phone number for smooth delivery handoff:",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFFFF3E0),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.LocalShipping,
+                                        contentDescription = null,
+                                        tint = Color(0xFFE65100),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Assign Dispatch Rider & Send Out",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color(0xFFE65100)
+                                )
+                                Text(
+                                    text = "Order #ORD-$shortId • ${currentReq?.householdName ?: "Customer"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (currentReq != null && currentReq.deliveryAddress.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "📍 Deliver to: ${currentReq.deliveryAddress}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Mode Selector: Own In-House Rider vs 3rd-Party Courier
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = isOwnBikeMode,
+                                onClick = {
+                                    isOwnBikeMode = true
+                                    dispatchName = "$vendorStoreName Rider (In-House Bike)"
+                                    dispatchPhone = vendorContactPhone
+                                    dispatchReference = "OWN-BIKE-$shortId"
+                                },
+                                label = {
+                                    Text("🏍️ Own Bike / Rider", fontWeight = if (isOwnBikeMode) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp)
+                                },
+                                modifier = Modifier.weight(1f).testTag("own_rider_tab")
+                            )
+
+                            FilterChip(
+                                selected = !isOwnBikeMode,
+                                onClick = {
+                                    isOwnBikeMode = false
+                                    dispatchName = "Babatunde Alabi (Gokada)"
+                                    dispatchPhone = "0803 456 7891"
+                                    dispatchReference = "GOK-$shortId"
+                                },
+                                label = {
+                                    Text("🚚 Courier Partner", fontWeight = if (!isOwnBikeMode) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp)
+                                },
+                                modifier = Modifier.weight(1f).testTag("courier_partner_tab")
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        if (isOwnBikeMode) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFFE8F5E9),
+                                border = BorderStroke(1.dp, Color(0xFFA5D6A7)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = Color(0xFF2E7D32),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "In-House Delivery: Delivering with your own store motorcycle. No 3rd-party courier fees or commission.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFF2E7D32)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Select In-House Option:",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(ownRiderPresets) { (label, rider, phone) ->
+                                    val isSelected = dispatchName == rider
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) Color(0xFFC8E6C9) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        border = BorderStroke(1.dp, if (isSelected) Color(0xFF2E7D32) else Color.Transparent),
+                                        modifier = Modifier.clickable {
+                                            dispatchName = rider
+                                            dispatchPhone = phone
+                                            val refCode = if (label.contains("Staff")) "INHOUSE" else "OWN-BIKE"
+                                            dispatchReference = "$refCode-$shortId"
+                                        }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal),
+                                            color = if (isSelected) Color(0xFF1B5E20) else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFFFFF3E0),
+                                border = BorderStroke(1.dp, Color(0xFFFFB74D)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.LocalShipping,
+                                        contentDescription = null,
+                                        tint = Color(0xFFE65100),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "3rd-Party Courier: Commercial logistics partner assigned for pickup from stall.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFBF360C)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Select Courier Partner:",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(courierPresets) { (partner, rider, phone) ->
+                                    val isSelected = dispatchName == rider
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) Color(0xFFFFE0B2) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        border = BorderStroke(1.dp, if (isSelected) Color(0xFFE65100) else Color.Transparent),
+                                        modifier = Modifier.clickable {
+                                            dispatchName = rider
+                                            dispatchPhone = phone
+                                            val prefix = partner.take(3).uppercase()
+                                            dispatchReference = "$prefix-$shortId"
+                                        }
+                                    ) {
+                                        Text(
+                                            text = partner,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal),
+                                            color = if (isSelected) Color(0xFFE65100) else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         Spacer(modifier = Modifier.height(12.dp))
 
                         OutlinedTextField(
                             value = dispatchName,
                             onValueChange = { dispatchName = it },
-                            label = { Text("Rider / Courier Name") },
-                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(if (isOwnBikeMode) "Rider Name (Store In-House)" else "Courier Company / Rider Name") },
+                            modifier = Modifier.fillMaxWidth().testTag("dispatch_name_field"),
                             singleLine = true
                         )
 
@@ -1081,7 +1489,7 @@ fun VendorDashboardScreen(
                             value = dispatchPhone,
                             onValueChange = { dispatchPhone = it },
                             label = { Text("Rider Phone Number") },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().testTag("dispatch_phone_field"),
                             singleLine = true
                         )
 
@@ -1091,11 +1499,12 @@ fun VendorDashboardScreen(
                             value = dispatchReference,
                             onValueChange = { dispatchReference = it },
                             label = { Text("Waybill / Tracking Reference") },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().testTag("dispatch_ref_field"),
                             singleLine = true
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
@@ -1106,19 +1515,39 @@ fun VendorDashboardScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(
                                 onClick = {
+                                    val defaultRider = if (isOwnBikeMode) "$vendorStoreName Rider (In-House Bike)" else "Ahmed Musa (Ahmed Express)"
+                                    val finalRider = dispatchName.ifBlank { defaultRider }
+                                    val finalPhone = dispatchPhone.ifBlank { vendorContactPhone }
+                                    val defaultRef = if (isOwnBikeMode) "OWN-BIKE-$shortId" else "DSP-$shortId"
+                                    val finalRef = dispatchReference.ifBlank { defaultRef }
                                     updateStatus(
                                         reqId,
                                         "OUT_FOR_DELIVERY",
                                         null,
-                                        dispatchName.ifBlank { "Ahmed Express Delivery" },
-                                        dispatchPhone.ifBlank { "0800 123 4567" },
-                                        dispatchReference.ifBlank { "DSP-${reqId.takeLast(6).uppercase()}" }
+                                        finalRider,
+                                        finalPhone,
+                                        finalRef
                                     )
+                                    val message = if (isOwnBikeMode) {
+                                        "Order sent out with in-house rider ($finalRider)! Customer has been alerted 🛵"
+                                    } else {
+                                        "Order sent out with courier ($finalRider)! Customer has been alerted 🛵"
+                                    }
+                                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                                     dispatchingOrderId = null
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100))
+                                modifier = Modifier.testTag("confirm_dispatch_send_out_button"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isOwnBikeMode) Color(0xFF2E7D32) else Color(0xFFE65100)
+                                ),
+                                shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text("Confirm Dispatch")
+                                Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isOwnBikeMode) "Send Out with Own Rider 🛵" else "Assign Rider & Send Out 🛵",
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }

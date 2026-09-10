@@ -94,7 +94,7 @@ fun ProfilePreferencesScreen(
     onSignInGoogle: (email: String, name: String) -> Unit = { _, _ -> },
     onSyncNow: () -> Unit = {},
     onOpenGoogleDatabase: () -> Unit = {},
-    onUpdateHousehold: (name: String, adults: Int, kids: Int, primary: String, secondary: String) -> Unit,
+    onUpdateHousehold: (name: String, adults: Int, kids: Int, primary: String, secondary: String, state: String, city: String) -> Unit,
     onSetPreference: (category: String, itemName: String, level: String) -> Unit,
     onRemoveExclusion: (String) -> Unit,
     onNavigate: (AppScreen) -> Unit
@@ -107,9 +107,13 @@ fun ProfilePreferencesScreen(
     var childrenCount by remember(household) { mutableStateOf(household?.childrenCount ?: 2) }
     var primaryCuisine by remember(household) { mutableStateOf(household?.primaryCuisine ?: "Yoruba") }
     var secondaryCuisine by remember(household) { mutableStateOf(household?.secondaryCuisine ?: "Igbo") }
+    var userState by remember(household) { mutableStateOf(household?.state ?: "Lagos") }
+    var userCity by remember(household) { mutableStateOf(household?.city ?: "Lagos") }
 
     var cuisineDropdownExpanded by remember { mutableStateOf(false) }
     var selectedPrefCategory by remember { mutableStateOf("MEAL") }
+
+    val nigerianStates = listOf("Lagos", "Abuja (FCT)", "Oyo", "Rivers", "Enugu", "Kano", "Delta", "Kaduna", "Ogun", "Anambra")
 
     val cuisineOptions = listOf("Popular across Nigeria", "Yoruba", "Igbo", "Hausa/Fulani", "Efik/Ibibio", "Edo", "Urhobo/Isoko", "Mixed Nigerian")
     val prefCategories = listOf("MEAL", "PROTEIN", "SOUP", "SWALLOW", "DRINK")
@@ -659,6 +663,45 @@ fun ProfilePreferencesScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    Text(
+                        text = "Registered State & City (Vendor Matching)",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        nigerianStates.forEach { st ->
+                            val isSelected = userState.equals(st, ignoreCase = true)
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    userState = st
+                                    if (st == "Abuja (FCT)") userCity = "Abuja"
+                                    else if (st == "Lagos") userCity = "Lagos"
+                                    else userCity = st
+                                },
+                                label = { Text(st, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = userCity,
+                        onValueChange = { userCity = it },
+                        label = { Text("City / Town / Hub Area") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
@@ -681,7 +724,7 @@ fun ProfilePreferencesScreen(
                             } else {
                                 secondaryCuisine
                             }
-                            onUpdateHousehold(householdName, adultCount, childrenCount, primaryCuisine, finalSecondary)
+                            onUpdateHousehold(householdName, adultCount, childrenCount, primaryCuisine, finalSecondary, userState, userCity)
                         },
                         modifier = Modifier
                             .fillMaxWidth()

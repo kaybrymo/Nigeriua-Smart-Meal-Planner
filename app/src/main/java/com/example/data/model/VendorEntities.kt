@@ -218,12 +218,81 @@ object DemoVendorData {
         isDemo = true
     )
 
+    // 6. Wuse Modern Market Foods — Abuja (FCT)
+    const val DEMO_VENDOR_6_ID = "VENDOR-DEMO-006"
+    const val DEMO_USER_6_ID = "USER-DEMO-VENDOR-006"
+    val DEMO_VENDOR_6 = VendorEntity(
+        id = DEMO_VENDOR_6_ID,
+        userId = DEMO_USER_6_ID,
+        businessName = "Wuse Modern Market Foods — DEMO",
+        contactName = "Hadiza Bello",
+        phone = "08000000006",
+        email = "vendor6.demo@nigeriansmartmealplanner.local",
+        address = "Wuse Market, Zone 5",
+        marketHub = "Wuse Market",
+        city = "Abuja",
+        state = "Abuja (FCT)",
+        pickupAvailable = true,
+        dispatchAvailable = true,
+        description = "Prime fresh food supply hub in Abuja catering to household staples and northern delicacies.",
+        specialties = "Grains, Meat, Vegetables & Tubers",
+        status = "ACTIVE",
+        isDemo = true
+    )
+
+    // 7. Bodija Farm Fresh — Oyo (Ibadan)
+    const val DEMO_VENDOR_7_ID = "VENDOR-DEMO-007"
+    const val DEMO_USER_7_ID = "USER-DEMO-VENDOR-007"
+    val DEMO_VENDOR_7 = VendorEntity(
+        id = DEMO_VENDOR_7_ID,
+        userId = DEMO_USER_7_ID,
+        businessName = "Bodija Farm Fresh — DEMO",
+        contactName = "Adekunle Alao",
+        phone = "08000000007",
+        email = "vendor7.demo@nigeriansmartmealplanner.local",
+        address = "Bodija International Market",
+        marketHub = "Bodija Market",
+        city = "Ibadan",
+        state = "Oyo",
+        pickupAvailable = true,
+        dispatchAvailable = true,
+        description = "Direct farmgate foodstuff wholesale and retail from Bodija Market, Ibadan.",
+        specialties = "Yams, Grains, Plantains, Peppers & Palm Oil",
+        status = "ACTIVE",
+        isDemo = true
+    )
+
+    // 8. Oil Mill Direct Supplies — Rivers (Port Harcourt)
+    const val DEMO_VENDOR_8_ID = "VENDOR-DEMO-008"
+    const val DEMO_USER_8_ID = "USER-DEMO-VENDOR-008"
+    val DEMO_VENDOR_8 = VendorEntity(
+        id = DEMO_VENDOR_8_ID,
+        userId = DEMO_USER_8_ID,
+        businessName = "Oil Mill Direct Supplies — DEMO",
+        contactName = "Tonye Briggs",
+        phone = "08000000008",
+        email = "vendor8.demo@nigeriansmartmealplanner.local",
+        address = "Oil Mill Market, Aba Road",
+        marketHub = "Oil Mill Market",
+        city = "Port Harcourt",
+        state = "Rivers",
+        pickupAvailable = true,
+        dispatchAvailable = true,
+        description = "Seafood, fresh plantain, native spices and garden produce from Port Harcourt.",
+        specialties = "Seafood, Fresh Vegetables, Plantain & Palm Oil",
+        status = "ACTIVE",
+        isDemo = true
+    )
+
     val ALL_DEMO_VENDORS = listOf(
         DEMO_VENDOR_1,
         DEMO_VENDOR_2,
         DEMO_VENDOR_3,
         DEMO_VENDOR_4,
-        DEMO_VENDOR_5
+        DEMO_VENDOR_5,
+        DEMO_VENDOR_6,
+        DEMO_VENDOR_7,
+        DEMO_VENDOR_8
     )
 
     // Backward compatibility aliases
@@ -440,6 +509,32 @@ object DemoVendorData {
                     isDemo = true
                 )
             )
+        }
+
+        // 6, 7, 8 State Hub Inventories
+        val regionalVendors = listOf(
+            Pair(DEMO_VENDOR_6_ID, "Abuja Wuse Hub"),
+            Pair(DEMO_VENDOR_7_ID, "Bodija Ibadan Hub"),
+            Pair(DEMO_VENDOR_8_ID, "Port Harcourt Oil Mill Hub")
+        )
+        for ((vId, hubName) in regionalVendors) {
+            v4Items.forEachIndexed { i, itm ->
+                allItems.add(
+                    VendorInventoryEntity(
+                        id = "DEMO-INV-${vId.takeLast(3)}-${i + 1}",
+                        vendorId = vId,
+                        productName = itm.first,
+                        category = itm.second,
+                        unit = itm.third.first,
+                        price = itm.third.second,
+                        stockQuantity = 40,
+                        minimumOrderQuantity = 1,
+                        available = true,
+                        description = "Direct from $hubName fresh produce stall.",
+                        isDemo = true
+                    )
+                )
+            }
         }
 
         return allItems

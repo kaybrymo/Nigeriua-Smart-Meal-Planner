@@ -2,7 +2,12 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,13 +23,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
@@ -37,15 +46,22 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +72,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.data.model.ShoppingRequestEntity
 import com.example.ui.viewmodel.AppScreen
 import java.text.NumberFormat
@@ -67,12 +84,58 @@ import java.util.Locale
 fun OrderTrackingScreen(
     orders: List<ShoppingRequestEntity>,
     onNavigate: (AppScreen) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onUpdateOrderStatusDetailed: ((requestId: String, status: String, reason: String?, dName: String, dPhone: String, dRef: String) -> Unit)? = null,
+    onSignOut: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val currencyFormatter = remember { NumberFormat.getNumberInstance(Locale.US) }
     val timeFormatter = remember { SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault()) }
     val shortTimeFormatter = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
+
+    var dispatchingOrder by remember { mutableStateOf<ShoppingRequestEntity?>(null) }
+    var isOwnBikeMode by remember { mutableStateOf(true) }
+    var dispatchName by remember { mutableStateOf("") }
+    var dispatchPhone by remember { mutableStateOf("") }
+    var dispatchReference by remember { mutableStateOf("") }
+
+    val openDispatchDialog: (ShoppingRequestEntity) -> Unit = { order ->
+        dispatchingOrder = order
+        val shortId = order.id.takeLast(6).uppercase()
+        val vName = order.vendorBusinessName.ifBlank { "Store" }
+        val vPhone = order.vendorPhone.ifBlank { "0801 234 5678" }
+
+        if (order.dispatchName.isNotBlank() && order.dispatchName != "Ahmed Express Delivery") {
+            dispatchName = order.dispatchName
+            dispatchPhone = order.dispatchPhone.ifBlank { vPhone }
+            dispatchReference = order.dispatchReference.ifBlank { "OWN-BIKE-$shortId" }
+            isOwnBikeMode = order.dispatchReference.startsWith("OWN-") ||
+                order.dispatchReference.startsWith("INHOUSE-") ||
+                order.dispatchName.contains("In-House", ignoreCase = true) ||
+                order.dispatchName.contains("Own Bike", ignoreCase = true)
+        } else {
+            // Default to vendor's own in-house rider
+            isOwnBikeMode = true
+            dispatchName = "$vName In-House Rider (Own Bike)"
+            dispatchPhone = vPhone
+            dispatchReference = "OWN-BIKE-$shortId"
+        }
+    }
+
+    // Identify current active order (first non-completed, non-cancelled order, or latest order)
+    val currentActiveOrderId = remember(orders) {
+        orders.firstOrNull { it.status !in listOf("COMPLETED", "DELIVERED", "REJECTED", "CANCELLED") }?.id
+            ?: orders.firstOrNull()?.id
+    }
+
+    // Only the current order is expanded by default; past/other orders are collapsed
+    val expandedOrderMap = remember(orders) {
+        mutableStateMapOf<String, Boolean>().apply {
+            orders.forEach { order ->
+                put(order.id, order.id == currentActiveOrderId)
+            }
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -132,16 +195,39 @@ fun OrderTrackingScreen(
                                     }
                                 }
 
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
-                                        text = "${orders.size} Total",
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer
+                                    ) {
+                                        Text(
+                                            text = "${orders.size} Total",
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+
+                                    if (onSignOut != null) {
+                                        OutlinedButton(
+                                            onClick = onSignOut,
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                            modifier = Modifier.testTag("order_tracking_sign_out_btn")
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.Logout,
+                                                contentDescription = "Sign Out",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Sign Out", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -197,6 +283,8 @@ fun OrderTrackingScreen(
                         val isRejected = order.status == "REJECTED" || order.status == "CANCELLED"
                         val isCompleted = order.status == "COMPLETED" || order.status == "DELIVERED"
                         val isDelivery = order.fulfillmentType.equals("DISPATCH", ignoreCase = true) || order.fulfillmentType.equals("DELIVERY", ignoreCase = true)
+                        val isCurrent = order.id == currentActiveOrderId
+                        val isExpanded = expandedOrderMap[order.id] ?: isCurrent
 
                         val statusColor = when (order.status) {
                             "ACCEPTED" -> Color(0xFF1976D2)
@@ -213,24 +301,41 @@ fun OrderTrackingScreen(
                                 .fillMaxWidth()
                                 .testTag("order_card_$shortId"),
                             shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(3.dp)
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isCurrent) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            ),
+                            elevation = CardDefaults.cardElevation(if (isCurrent) 3.dp else 1.dp)
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
-                                // Top row: Order ID & Status Badge
+                                // Top row: Order ID, Current Badge, Status & Accordion Toggle
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { expandedOrderMap[order.id] = !isExpanded },
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
                                                 text = "#ORD-$shortId",
                                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
-                                            if (order.isDemo) {
+                                            if (isCurrent) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Surface(
+                                                    shape = RoundedCornerShape(4.dp),
+                                                    color = Color(0xFF1B5E20)
+                                                ) {
+                                                    Text(
+                                                        text = "CURRENT ORDER",
+                                                        color = Color.White,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            } else if (order.isDemo) {
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Surface(
                                                     shape = RoundedCornerShape(4.dp),
@@ -252,16 +357,29 @@ fun OrderTrackingScreen(
                                         )
                                     }
 
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = statusColor.copy(alpha = 0.15f)
-                                    ) {
-                                        Text(
-                                            text = order.status.replace("_", " "),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = statusColor
-                                        )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = statusColor.copy(alpha = 0.15f)
+                                        ) {
+                                            Text(
+                                                text = order.status.replace("_", " "),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = statusColor
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        IconButton(
+                                            onClick = { expandedOrderMap[order.id] = !isExpanded },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                                contentDescription = if (isExpanded) "Collapse" else "Expand",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
                                 }
 
@@ -295,51 +413,77 @@ fun OrderTrackingScreen(
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.height(6.dp))
-
-                                // Fulfillment Info
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = if (isDelivery) Icons.Default.LocalShipping else Icons.Default.LocationOn,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = if (isDelivery) "Home Dispatch • ${order.deliveryAddress.ifEmpty { "Customer Address" }}" else "Market Stall Pickup • ${order.pickupLocation}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                if (order.notes.isNotBlank()) {
+                                // Collapsed Summary Hint
+                                if (!isExpanded) {
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                        modifier = Modifier.fillMaxWidth()
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { expandedOrderMap[order.id] = true },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "Items requested: ${order.notes}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                            text = if (isDelivery) "Dispatch Delivery • ${order.dispatchReference.ifEmpty { "Pending ref" }}" else "Pickup • ${order.pickupLocation}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = "Tap to view timeline ▼",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(14.dp))
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                Spacer(modifier = Modifier.height(14.dp))
+                                // Expanded Accordion Body
+                                AnimatedVisibility(visible = isExpanded) {
+                                    Column {
+                                        Spacer(modifier = Modifier.height(8.dp))
 
-                                // Status Timeline / Stepper
-                                Text(
-                                    text = "Order Progress",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
+                                        // Fulfillment Info
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = if (isDelivery) Icons.Default.LocalShipping else Icons.Default.LocationOn,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = if (isDelivery) "Home Dispatch • ${order.deliveryAddress.ifEmpty { "Customer Address" }}" else "Market Stall Pickup • ${order.pickupLocation}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+
+                                        if (order.notes.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = "Items requested: ${order.notes}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                        Spacer(modifier = Modifier.height(14.dp))
+
+                                        // Status Timeline / Stepper
+                                        Text(
+                                            text = "Order Progress",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(10.dp))
 
                                 if (isRejected) {
                                     Surface(
@@ -407,10 +551,21 @@ fun OrderTrackingScreen(
                                         icon = Icons.Default.Restaurant
                                     )
 
+                                    val isOwnBike = order.dispatchReference.startsWith("OWN-") ||
+                                        order.dispatchReference.startsWith("INHOUSE-") ||
+                                        order.dispatchName.contains("In-House", ignoreCase = true) ||
+                                        order.dispatchName.contains("Own Bike", ignoreCase = true)
+
                                     OrderTimelineStep(
-                                        title = if (isDelivery) "Out for Delivery" else "Ready for Pickup",
+                                        title = if (isDelivery) {
+                                            if (isOwnBike) "Out for Delivery (Store In-House Bike)" else "Out for Delivery"
+                                        } else "Ready for Pickup",
                                         subtitle = if (isDelivery) {
-                                            "Dispatcher: ${order.dispatchName.ifEmpty { "Ahmed Express" }} • Ref: ${order.dispatchReference.ifEmpty { "DSP-$shortId" }}"
+                                            if (isOwnBike) {
+                                                "Store Own Rider: ${order.dispatchName} • Ref: ${order.dispatchReference}"
+                                            } else {
+                                                "Dispatcher: ${order.dispatchName.ifEmpty { "Ahmed Express" }} • Ref: ${order.dispatchReference.ifEmpty { "DSP-$shortId" }}"
+                                            }
                                         } else {
                                             "Collection at ${order.pickupLocation}"
                                         },
@@ -477,13 +632,130 @@ fun OrderTrackingScreen(
                                         }
                                     }
                                 }
+
+                                if (onUpdateOrderStatusDetailed != null && !isCompleted && !isRejected && !order.fulfillmentType.equals("PICKUP", ignoreCase = true)) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    val hasCustomRider = order.dispatchName.isNotBlank() && order.dispatchName != "Ahmed Express Delivery"
+                                    val isOrderOwnBike = order.dispatchReference.startsWith("OWN-") ||
+                                        order.dispatchReference.startsWith("INHOUSE-") ||
+                                        order.dispatchName.contains("In-House", ignoreCase = true) ||
+                                        order.dispatchName.contains("Own Bike", ignoreCase = true)
+
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(
+                                                if (isOrderOwnBike) Color(0xFFE8F5E9) else Color(0xFFFFF3E0),
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            .border(
+                                                1.dp,
+                                                if (isOrderOwnBike) Color(0xFFA5D6A7) else Color(0xFFFFB74D),
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            .padding(12.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = Icons.Default.LocalShipping,
+                                                    contentDescription = null,
+                                                    tint = if (isOrderOwnBike) Color(0xFF2E7D32) else Color(0xFFE65100),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = if (isOrderOwnBike) "In-House Rider (Own Bike)" else "Express Delivery Dispatch",
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = if (isOrderOwnBike) Color(0xFF2E7D32) else Color(0xFFE65100)
+                                                )
+                                            }
+
+                                            if (order.status == "OUT_FOR_DELIVERY") {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = Color(0xFF2E7D32)
+                                                ) {
+                                                    Text(
+                                                        text = "ON THE WAY",
+                                                        color = Color.White,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.height(6.dp))
+
+                                        if (order.status == "OUT_FOR_DELIVERY" || hasCustomRider) {
+                                            Text(
+                                                text = "Assigned Rider: ${order.dispatchName.ifBlank { "Store Dispatch Rider" }}",
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            if (order.dispatchPhone.isNotBlank()) {
+                                                Text(
+                                                    text = "Phone: ${order.dispatchPhone}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (order.dispatchReference.isNotBlank()) {
+                                                Text(
+                                                    text = "Waybill / Ref: ${order.dispatchReference}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                text = if (isOrderOwnBike) "Vendor will deliver using their own bike/rider. No 3rd-party courier used."
+                                                else "Assign dispatch rider or send out with vendor's own motorcycle/courier partner.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.height(8.dp))
+
+                                        Button(
+                                            onClick = { openDispatchDialog(order) },
+                                            modifier = Modifier.fillMaxWidth().testTag("assign_dispatch_rider_tracking_btn"),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = if (isOrderOwnBike) Color(0xFF2E7D32) else Color(0xFFE65100)
+                                            ),
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) {
+                                            Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = if (order.status == "OUT_FOR_DELIVERY") "Reassign Rider / Change Waybill 🛵"
+                                                else if (isOrderOwnBike) "Send Out with Own Rider 🛵"
+                                                else "Assign Dispatch Rider & Send Out 🛵",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
+                    }
                     }
                 }
             }
         }
     }
+}
 }
 
 @Composable

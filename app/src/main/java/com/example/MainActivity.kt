@@ -113,6 +113,8 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
     val notifications by viewModel.notifications.collectAsState()
     val unreadNotificationCount by viewModel.unreadNotificationCount.collectAsState()
     val userRequests by viewModel.userRequests.collectAsState()
+    val marketplaceMatches by viewModel.marketplaceMatches.collectAsState()
+    val activeDispatchNumber by viewModel.activeDispatchNumber.collectAsState()
 
     val statusMessage by viewModel.statusMessage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -177,8 +179,8 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                     AppScreen.ONBOARDING_PROFILE -> {
                         OnboardingProfileScreen(
                             currentHousehold = household,
-                            onSaveProfileAndStart = { name, adults, kids, cuisine, preferences, mixedLanguages ->
-                                viewModel.completeOnboarding(name, adults, kids, cuisine, preferences, mixedLanguages)
+                            onSaveProfileAndStart = { name, adults, kids, cuisine, preferences, mixedLanguages, state, city ->
+                                viewModel.completeOnboarding(name, adults, kids, cuisine, preferences, mixedLanguages, state, city)
                             }
                         )
                     }
@@ -262,6 +264,7 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                         ShoppingListScreen(
                             shoppingList = shoppingList,
                             householdName = household?.name ?: "Nigerian Household",
+                            activeDispatchNumber = activeDispatchNumber,
                             onToggleItem = { viewModel.toggleShoppingItem(it) },
                             onUpdatePrice = { id, price -> viewModel.updateShoppingItemPrice(id, price) },
                             onAddItem = { name, category, qty -> viewModel.addCustomShoppingItem(name, category, qty) },
@@ -284,8 +287,8 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                             onSignInGoogle = { email, name -> viewModel.signInGoogle(email, name) },
                             onSyncNow = { viewModel.syncToGoogleSheets() },
                             onOpenGoogleDatabase = { viewModel.openGoogleDatabaseDialog() },
-                            onUpdateHousehold = { name, adults, kids, pri, sec ->
-                                viewModel.updateHousehold(name, adults, kids, pri, sec)
+                            onUpdateHousehold = { name, adults, kids, pri, sec, state, city ->
+                                viewModel.updateHousehold(name, adults, kids, pri, sec, state, city)
                             },
                             onSetPreference = { cat, item, level -> viewModel.setPreference(cat, item, level) },
                             onRemoveExclusion = { viewModel.removeExclusion(it) },
@@ -363,6 +366,7 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                                 viewModel.loginAsDemoVendorById(vendorId)
                             },
                             onResetDemoData = { viewModel.resetDemoData() },
+                            onCreateSampleOrder = { viewModel.createSampleCustomerOrder() },
                             onSwitchToShopper = { viewModel.switchToShopperMode() },
                             onBack = { viewModel.switchToShopperMode() }
                         )
@@ -370,13 +374,34 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                     AppScreen.VENDOR_MARKETPLACE -> {
                         VendorMarketplaceScreen(
                             vendors = allVendors,
+                            matches = marketplaceMatches,
                             shoppingList = shoppingList,
                             householdName = household?.name ?: "Nigerian Household",
+                            userState = household?.state ?: "Lagos",
+                            userCity = household?.city ?: "Lagos",
+                            onRefreshMatches = { state, city, lat, lng ->
+                                viewModel.refreshMarketplaceMatches(state, city, lat, lng)
+                            },
                             onSendShoppingRequest = { vendorId, summary, price ->
                                 viewModel.submitShoppingRequest(vendorId, summary, price)
                             },
+                            onSendShoppingRequestDetailed = { vendor, matchedItems, fulfillment, address, phone, notes, customTotal ->
+                                viewModel.submitShoppingRequest(
+                                    vendor = vendor,
+                                    matchedItems = matchedItems,
+                                    fulfillmentType = fulfillment,
+                                    deliveryAddress = address,
+                                    customerPhone = phone,
+                                    notes = notes,
+                                    customTotalAmount = customTotal,
+                                    onSuccess = {
+                                        viewModel.navigateTo(AppScreen.ORDER_TRACKING)
+                                    }
+                                )
+                            },
                             onNavigate = { viewModel.navigateTo(it) },
-                            onLoginAsDemoVendor = { viewModel.loginAsDemoVendor() }
+                            onLoginAsDemoVendor = { viewModel.loginAsDemoVendor() },
+                            onResetDemoData = { viewModel.resetDemoData() }
                         )
                     }
                     AppScreen.ORDER_TRACKING -> {

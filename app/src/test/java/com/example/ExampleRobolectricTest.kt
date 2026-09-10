@@ -199,4 +199,48 @@ class ExampleRobolectricTest {
         assertEquals("Akara & Pap (Ogi)", restored?.slots?.get(0)?.mealName)
         assertEquals("Egusi Soup", restored?.slots?.get(1)?.soupName)
     }
+
+    @Test
+    fun `assign dispatch rider and send out updates order status and persists rider details`() = kotlinx.coroutines.test.runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, com.example.data.db.AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val dao = db.mealDao()
+
+        val sampleOrder = com.example.data.model.ShoppingRequestEntity(
+            id = "ORD-TEST-001",
+            userId = "USER-TEST",
+            householdName = "Balogun Family (Victoria Island)",
+            vendorId = "VENDOR-TEST-1",
+            vendorBusinessName = "Kola Fresh Foods",
+            totalEstimatedAmount = 25000.0,
+            fulfillmentType = "DISPATCH",
+            deliveryAddress = "Plot 5, Victoria Island, Lagos",
+            customerPhone = "0802 345 6789",
+            status = "PREPARING"
+        )
+        dao.insertShoppingRequest(sampleOrder)
+
+        // Assign dispatch rider and send out
+        val riderName = "Babatunde Alabi (Gokada)"
+        val riderPhone = "0803 456 7891"
+        val waybillRef = "GOK-TEST-001"
+        dao.updateOrderDispatch(
+            requestId = "ORD-TEST-001",
+            dispatchName = riderName,
+            dispatchPhone = riderPhone,
+            dispatchReference = waybillRef,
+            newStatus = "OUT_FOR_DELIVERY"
+        )
+
+        val updatedOrder = dao.getShoppingRequestById("ORD-TEST-001")
+        assertNotNull(updatedOrder)
+        assertEquals("OUT_FOR_DELIVERY", updatedOrder?.status)
+        assertEquals(riderName, updatedOrder?.dispatchName)
+        assertEquals(riderPhone, updatedOrder?.dispatchPhone)
+        assertEquals(waybillRef, updatedOrder?.dispatchReference)
+
+        db.close()
+    }
 }

@@ -369,6 +369,15 @@ interface MealDao {
         timestamp: Long = System.currentTimeMillis()
     )
 
+    @Query("DELETE FROM shopping_requests WHERE id = :id")
+    suspend fun deleteShoppingRequest(id: String)
+
+    @Query("DELETE FROM shopping_request_items WHERE requestId = :requestId")
+    suspend fun deleteShoppingRequestItems(requestId: String)
+
+    @Query("DELETE FROM shopping_requests WHERE vendorId = :vendorId AND status IN ('COMPLETED', 'REJECTED', 'CANCELLED')")
+    suspend fun clearCompletedVendorOrders(vendorId: String)
+
     // Shopping Request Items
     @Query("SELECT * FROM shopping_request_items WHERE requestId = :requestId")
     suspend fun getItemsForRequest(requestId: String): List<ShoppingRequestItemEntity>

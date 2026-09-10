@@ -336,7 +336,9 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
         kids: Int,
         cuisine: String,
         preferences: List<String>,
-        mixedLanguages: List<String> = emptyList()
+        mixedLanguages: List<String> = emptyList(),
+        state: String = "Lagos",
+        city: String = "Lagos"
     ) {
         viewModelScope.launch {
             val current = currentHousehold.value
@@ -352,7 +354,9 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
                         adultCount = adults,
                         childrenCount = kids,
                         primaryCuisine = cuisine,
-                        secondaryCuisine = secCuisine
+                        secondaryCuisine = secCuisine,
+                        state = state,
+                        city = city
                     )
                 )
             }
@@ -365,6 +369,15 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
             repository.generateNewWeeklyPlan()
             currentScreen.value = AppScreen.HOME
             statusMessage.value = "Welcome, $name! Your personalized meal plan is ready."
+        }
+    }
+
+    fun updateHouseholdLocation(state: String, city: String) {
+        viewModelScope.launch {
+            val current = currentHousehold.value ?: return@launch
+            repository.updateHousehold(current.copy(state = state, city = city))
+            refreshMarketplaceMatches(customState = state, customCity = city)
+            statusMessage.value = "Location updated to $city, $state"
         }
     }
 
@@ -384,7 +397,15 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun updateHousehold(name: String, adultCount: Int, childrenCount: Int, primaryCuisine: String, secondaryCuisine: String) {
+    fun updateHousehold(
+        name: String,
+        adultCount: Int,
+        childrenCount: Int,
+        primaryCuisine: String,
+        secondaryCuisine: String,
+        state: String = currentHousehold.value?.state ?: "Lagos",
+        city: String = currentHousehold.value?.city ?: "Lagos"
+    ) {
         val current = currentHousehold.value ?: return
         val cuisineChanged = !current.primaryCuisine.equals(primaryCuisine, ignoreCase = true) ||
                 !current.secondaryCuisine.equals(secondaryCuisine, ignoreCase = true)
@@ -396,9 +417,12 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
                     adultCount = adultCount,
                     childrenCount = childrenCount,
                     primaryCuisine = primaryCuisine,
-                    secondaryCuisine = secondaryCuisine
+                    secondaryCuisine = secondaryCuisine,
+                    state = state,
+                    city = city
                 )
             )
+            refreshMarketplaceMatches(customState = state, customCity = city)
             if (cuisineChanged) {
                 val plan = activePlan.value
                 if (plan != null) {
@@ -847,6 +871,7 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
     val marketplaceMatches = MutableStateFlow<List<VendorMatchResult>>(emptyList())
     val isMatchingVendors = MutableStateFlow(false)
     val bulkUploadResult = MutableStateFlow<BulkUploadResult?>(null)
+    val activeDispatchNumber = MutableStateFlow<String?>("DSP-LAG-84920")
 
     fun loginAsDemoVendor() {
         loginAsDemoVendorById(DemoVendorData.DEMO_VENDOR_1_ID)
@@ -872,6 +897,13 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
         currentScreen.value = AppScreen.HOME
     }
 
+    fun signOutVendor() {
+        currentVendor.value = null
+        currentRole.value = UserRole.HOME
+        currentScreen.value = AppScreen.HOME
+        statusMessage.value = "Signed out of Vendor account"
+    }
+
     fun switchToVendorMode() {
         if (currentVendor.value == null) {
             loginAsDemoVendor()
@@ -881,10 +913,23 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun refreshMarketplaceMatches() {
+    fun refreshMarketplaceMatches(
+        customState: String? = null,
+        customCity: String? = null,
+        userLat: Double? = null,
+        userLng: Double? = null
+    ) {
         viewModelScope.launch {
             isMatchingVendors.value = true
-            val matches = repository.matchVendorsForShoppingList(shoppingList.value)
+            val state = customState ?: currentHousehold.value?.state ?: "Lagos"
+            val city = customCity ?: currentHousehold.value?.city ?: "Lagos"
+            val matches = repository.matchVendorsForShoppingList(
+                shoppingList = shoppingList.value,
+                userState = state,
+                userCity = city,
+                userLat = userLat,
+                userLng = userLng
+            )
             marketplaceMatches.value = matches
             isMatchingVendors.value = false
         }
@@ -897,6 +942,7 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
         deliveryAddress: String,
         customerPhone: String,
         notes: String,
+        customTotalAmount: Double = 0.0,
         onSuccess: (ShoppingRequestEntity) -> Unit
     ) {
         viewModelScope.launch {
@@ -909,8 +955,14 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
                 fulfillmentType = fulfillmentType,
                 deliveryAddress = deliveryAddress,
                 customerPhone = customerPhone,
-                notes = notes
+                notes = notes,
+                customTotalAmount = customTotalAmount
             )
+            if (request.dispatchReference.isNotBlank()) {
+                activeDispatchNumber.value = request.dispatchReference
+            } else if (fulfillmentType.contains("DISPATCH", ignoreCase = true) || fulfillmentType.contains("DELIVERY", ignoreCase = true)) {
+                activeDispatchNumber.value = "DSP-${vendor.city.take(3).uppercase()}-${(10000..99999).random()}"
+            }
             statusMessage.value = "Shopping request sent to ${vendor.businessName}!"
             onSuccess(request)
         }
@@ -938,18 +990,58 @@ class MealPlannerViewModel(application: Application) : AndroidViewModel(applicat
             val vendor = repository.getVendorById(vendorId) ?: repository.getVendorById(DemoVendorData.DEMO_VENDOR_1_ID)
             if (vendor != null) {
                 val householdName = currentHousehold.value?.name ?: "My Household"
-                repository.createShoppingRequest(
+                val req = repository.createShoppingRequest(
                     userId = "USER-DEFAULT",
                     householdName = householdName,
                     vendor = vendor,
                     matchedItems = emptyList(),
-                    fulfillmentType = "PICKUP",
-                    deliveryAddress = "",
+                    fulfillmentType = "DISPATCH",
+                    deliveryAddress = "Express Delivery to Registered Household",
                     customerPhone = "",
-                    notes = itemsSummary
+                    notes = itemsSummary,
+                    customTotalAmount = totalEstimatedPrice
                 )
-                statusMessage.value = "Shopping request submitted to ${vendor.businessName}!"
+                activeDispatchNumber.value = req.dispatchReference.ifEmpty { "DSP-LAG-${(10000..99999).random()}" }
+                statusMessage.value = "Shopping request submitted to ${vendor.businessName}! Dispatch: ${activeDispatchNumber.value}"
             }
+        }
+    }
+
+    fun createSampleCustomerOrder(targetVendorId: String? = null) {
+        viewModelScope.launch {
+            val vendor = (if (targetVendorId != null) repository.getVendorById(targetVendorId) else null)
+                ?: currentVendor.value
+                ?: repository.getVendorById(DemoVendorData.DEMO_VENDOR_1_ID)
+                ?: DemoVendorData.DEMO_VENDOR_1
+
+            val householdName = currentHousehold.value?.name?.ifBlank { null } ?: "Adebayo Household (Lekki)"
+            val req = repository.createShoppingRequest(
+                userId = "USER-DEFAULT",
+                householdName = householdName,
+                vendor = vendor,
+                matchedItems = emptyList(),
+                fulfillmentType = "DISPATCH",
+                deliveryAddress = "14 Admiralty Way, Lekki Phase 1, Lagos",
+                customerPhone = "0803 123 4567",
+                notes = "5kg Brown Beans, 2kg Titus Fish, 1L Palm Oil (Ready for dispatch)",
+                customTotalAmount = 18500.0
+            )
+            repository.updateRequestStatusWithNotifications(req.id, "PREPARING")
+            statusMessage.value = "Sample customer order #ORD-${req.id.takeLast(6).uppercase()} created! Ready for dispatch."
+        }
+    }
+
+    fun clearOrder(requestId: String) {
+        viewModelScope.launch {
+            repository.deleteShoppingRequest(requestId)
+            statusMessage.value = "Order cleared from records."
+        }
+    }
+
+    fun clearCompletedOrders(vendorId: String) {
+        viewModelScope.launch {
+            repository.clearCompletedVendorOrders(vendorId)
+            statusMessage.value = "Completed/closed orders cleared."
         }
     }
 
