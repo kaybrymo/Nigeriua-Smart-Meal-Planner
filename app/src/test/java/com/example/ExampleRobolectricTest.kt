@@ -243,4 +243,30 @@ class ExampleRobolectricTest {
 
         db.close()
     }
+
+    @Test
+    fun `meal reminder manager settings persistence and defaults`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val defaultSettings = com.example.service.MealReminderManager.getSettings(context)
+
+        assertEquals(true, defaultSettings.morningEnabled)
+        assertEquals(7, defaultSettings.morningHour)
+        assertEquals(true, defaultSettings.eveningEnabled)
+        assertEquals(20, defaultSettings.eveningHour)
+        assertEquals(true, defaultSettings.marketEnabled)
+
+        val customSettings = defaultSettings.copy(
+            morningHour = 6,
+            morningMinute = 30,
+            eveningHour = 21,
+            marketEnabled = false
+        )
+        com.example.service.MealReminderManager.updateSettings(context, customSettings)
+
+        val persistedSettings = com.example.service.MealReminderManager.getSettings(context)
+        assertEquals(6, persistedSettings.morningHour)
+        assertEquals(30, persistedSettings.morningMinute)
+        assertEquals(21, persistedSettings.eveningHour)
+        assertEquals(false, persistedSettings.marketEnabled)
+    }
 }

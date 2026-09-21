@@ -31,3 +31,26 @@ val DarkPrimary = Color(0xFF52B788)
 val DarkSecondary = Color(0xFFF39C12)
 val DarkTertiary = Color(0xFFFCD34D)
 
+// Glassmorphism System Colors
+val GlassCanvasLight = Color(0xFFF7F5F0)
+val GlassSurfaceLight = Color(0xCCFFFFFF) // 80% opacity white
+val GlassSurfaceLightFrosted = Color(0xB8FFFFFF) // 72% opacity white
+val GlassSurfaceLightSubtle = Color(0x8AFFFFFF) // 54% opacity white
+val GlassBorderLight = Color(0x80FFFFFF) // 50% white sheen border
+val GlassBorderLightSubtle = Color(0x40FFFFFF) // 25% white border
+val GlassShadowLight = Color(0x1A1E2922)
+
+val GlassCanvasDark = Color(0xFF0F1311)
+val GlassSurfaceDark = Color(0xCC18201B) // 80% frosted dark green-slate
+val GlassSurfaceDarkFrosted = Color(0xB318201B) // 70%
+val GlassSurfaceDarkSubtle = Color(0x8018201B) // 50%
+val GlassBorderDark = Color(0x40FFFFFF) // 25% white sheen on dark
+val GlassBorderDarkSubtle = Color(0x1FFFFFFF) // 12% white border
+val GlassShadowDark = Color(0x40000000)
+
+val GlassEmeraldGlow = Color(0x381E6F42)
+val GlassAmberGlow = Color(0x30D35400)
+val GlassGoldGlow = Color(0x2CD97706)
+val GlassMintGlow = Color(0x284A9B6D)
+
+

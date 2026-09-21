@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -23,6 +24,7 @@ import com.example.data.model.BulkUploadResult
 import com.example.data.model.ShoppingRequestEntity
 import com.example.data.model.VendorEntity
 import com.example.data.model.VendorInventoryEntity
+import com.example.service.MealReminderManager
 import com.example.ui.components.AppBottomNav
 import com.example.ui.components.AppTopBar
 import com.example.ui.components.GoogleDatabaseSyncDialog
@@ -45,6 +47,8 @@ import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.VendorDashboardScreen
 import com.example.ui.screens.VendorMarketplaceScreen
 import com.example.ui.screens.WeeklyPlanScreen
+import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.GlassmorphicCanvasBackground
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.AppScreen
 import com.example.ui.viewmodel.MealPlannerViewModel
@@ -56,10 +60,32 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // Initialize notification channels and schedule local daily meal push reminders
+        MealReminderManager.createNotificationChannels(this)
+        MealReminderManager.scheduleAllReminders(this)
+
+        handleNotificationDestination(intent)
+
         setContent {
             MyApplicationTheme {
                 NigerianMealPlannerApp(viewModel)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationDestination(intent)
+    }
+
+    private fun handleNotificationDestination(intent: Intent?) {
+        val dest = intent?.getStringExtra("destination") ?: return
+        when (dest) {
+            "WEEKLY_PLAN" -> viewModel.navigateTo(AppScreen.WEEKLY_PLAN)
+            "SHOPPING_LIST" -> viewModel.navigateTo(AppScreen.SHOPPING_LIST)
+            "NOTIFICATIONS" -> viewModel.navigateTo(AppScreen.NOTIFICATIONS)
         }
     }
 }
@@ -131,8 +157,10 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                      currentScreen != AppScreen.ONBOARDING_PROFILE &&
                      currentScreen != AppScreen.VENDOR_DASHBOARD
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
+    GlassmorphicCanvasBackground(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
         topBar = {
             if (showChrome) {
                 AppTopBar(
@@ -408,7 +436,13 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
                         OrderTrackingScreen(
                             orders = userRequests,
                             onNavigate = { viewModel.navigateTo(it) },
-                            onBack = { viewModel.navigateTo(AppScreen.SHOPPING_LIST) }
+                            onBack = { viewModel.navigateTo(AppScreen.SHOPPING_LIST) },
+                            onUpdateOrderStatusDetailed = { reqId, status, reason, dName, dPhone, dRef ->
+                                viewModel.updateOrderStatusDetailed(reqId, status, reason, dName, dPhone, dRef)
+                            },
+                            onSignOut = {
+                                viewModel.navigateTo(AppScreen.SHOPPING_LIST)
+                            }
                         )
                     }
                     AppScreen.NOTIFICATIONS -> {
@@ -485,5 +519,6 @@ fun NigerianMealPlannerApp(viewModel: MealPlannerViewModel) {
             onImportFromGoogleSheets = { viewModel.importFromGoogleSheets() },
             onToggleAutoSync = { viewModel.toggleAutoSyncGoogle(it) }
         )
+    }
     }
 }

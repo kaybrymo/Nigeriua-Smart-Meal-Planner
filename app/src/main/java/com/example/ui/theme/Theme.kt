@@ -22,12 +22,12 @@ private val DarkColorScheme =
     secondaryContainer = SuyaAmberDark,
     onSecondaryContainer = Color(0xFFFFDCC2),
     tertiary = DarkTertiary,
-    background = DarkBg,
-    surface = DarkSurface,
-    surfaceVariant = DarkCardSurface,
+    background = GlassCanvasDark,
+    surface = GlassSurfaceDark,
+    surfaceVariant = GlassSurfaceDarkSubtle,
     onBackground = Color(0xFFEDE9E3),
     onSurface = Color(0xFFEDE9E3),
-    outline = Color(0xFF49453F)
+    outline = GlassBorderDark
   )
 
 private val LightColorScheme =
@@ -42,19 +42,19 @@ private val LightColorScheme =
     onSecondaryContainer = SuyaAmberDark,
     tertiary = GoldenPlantainTertiary,
     onTertiary = Color.White,
-    background = WarmIvoryBackground,
-    surface = WarmIvorySurface,
-    surfaceVariant = WarmCardSurface,
+    background = GlassCanvasLight,
+    surface = GlassSurfaceLight,
+    surfaceVariant = GlassSurfaceLightSubtle,
     onBackground = TextPrimaryDark,
     onSurface = TextPrimaryDark,
-    outline = WarmBorder
+    outline = GlassBorderLight
   )
 
 @Composable
 fun MyApplicationTheme(
   darkTheme: Boolean = isSystemInDarkTheme(),
-  // Dynamic color is available on Android 12+
-  dynamicColor: Boolean = true,
+  // Glassmorphic palette is active by default; dynamic color can be enabled if explicitly requested
+  dynamicColor: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val colorScheme =

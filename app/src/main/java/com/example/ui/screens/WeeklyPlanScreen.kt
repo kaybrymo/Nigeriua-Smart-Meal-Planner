@@ -17,38 +17,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SoupKitchen
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -57,7 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.MealSlotEntity
 import com.example.data.model.WeeklyPlanEntity
 import com.example.engine.RecommendationEngine
-import kotlinx.coroutines.launch
+import com.example.ui.theme.*
 
 @Composable
 fun WeeklyPlanScreen(
@@ -71,15 +63,16 @@ fun WeeklyPlanScreen(
     onNavigateToPantry: (() -> Unit)? = null
 ) {
     var selectedDayFilter by remember { mutableStateOf<Int?>(null) } // null = All 7 Days
-    val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
     val dayNames = RecommendationEngine.DAY_NAMES
+    val dayFilterOptions = listOf("All") + dayNames.map { it.take(3) }
+    val currentFilterIndex = if (selectedDayFilter == null) 0 else (selectedDayFilter!! + 1)
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(Color.Transparent),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -88,133 +81,105 @@ fun WeeklyPlanScreen(
                 .widthIn(max = 640.dp)
                 .fillMaxSize()
                 .testTag("weekly_plan_screen_scroll"),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-        // Top Action Bar
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("weekly_planner_header_card"),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(2.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "Weekly Timetable",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Dynamic rotation • Locked meals preserved",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        Button(
-                            onClick = onRegenerateWeek,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.testTag("regenerate_entire_week_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Regenerate", fontSize = 12.sp)
-                        }
-                    }
-
-                    if (onNavigateToPantry != null) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = onNavigateToPantry,
+            // iOS Large Title Header with Regenerate Action
+            item {
+                IosLargeTitle(
+                    title = "Meal Planner",
+                    subtitle = "WEEKLY ROTATION",
+                    action = {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("weekly_planner_cook_from_pantry_button"),
-                            shape = RoundedCornerShape(12.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xFF007AFF))
+                                .clickable { onRegenerateWeek() }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                .testTag("regenerate_entire_week_button"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.SoupKitchen,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                "Design Plan from Foodstuff at Home",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Regenerate Week",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Regenerate",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                            }
                         }
+                    }
+                )
+            }
+
+            // iOS Button Cell: Cook from Foodstuff at Home
+            if (onNavigateToPantry != null) {
+                item {
+                    IosGroupedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("weekly_planner_cook_from_pantry_button")
+                    ) {
+                        IosCellRow(
+                            title = "Design Plan from Foodstuff at Home",
+                            subtitle = "Smart matching to what is in your fridge & pantry",
+                            icon = Icons.Default.SoupKitchen,
+                            iconTint = Color(0xFFFF9500),
+                            iconBgColor = Color(0xFFFF9500).copy(alpha = 0.15f),
+                            onClick = onNavigateToPantry
+                        )
                     }
                 }
             }
-        }
 
-        // Day Selector Chips (All, Mon..Sun)
-        item {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                item {
-                    FilterChip(
-                        selected = (selectedDayFilter == null),
-                        onClick = { selectedDayFilter = null },
-                        label = { Text("All 7 Days") },
-                        modifier = Modifier.testTag("day_chip_all")
-                    )
-                }
+            // iOS Segmented Control for Days
+            item {
+                IosSegmentedControl(
+                    items = dayFilterOptions,
+                    selectedIndex = currentFilterIndex,
+                    onItemSelected = { index ->
+                        selectedDayFilter = if (index == 0) null else (index - 1)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("day_filter_segmented_control")
+                )
+            }
 
-                items(dayNames.indices.toList()) { index ->
-                    FilterChip(
-                        selected = (selectedDayFilter == index),
-                        onClick = { selectedDayFilter = index },
-                        label = { Text(dayNames[index].take(3)) },
-                        modifier = Modifier.testTag("day_chip_${dayNames[index].lowercase()}")
-                    )
-                }
+            // Render Days
+            val daysToRender = if (selectedDayFilter != null) listOf(selectedDayFilter!!) else (0..6).toList()
+
+            items(daysToRender) { dayIndex ->
+                val dayName = dayNames[dayIndex]
+                val daySlots = mealSlots.filter { it.dayOfWeek == dayIndex }
+
+                IosDayPlanSection(
+                    dayName = dayName,
+                    dayIndex = dayIndex,
+                    slots = daySlots,
+                    onSelectMeal = onSelectMeal,
+                    onChangeMeal = onChangeMeal,
+                    onToggleLock = onToggleLock,
+                    onRegenerateDay = { onRegenerateDay(dayIndex) }
+                )
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
-
-        // Render Day Cards
-        val daysToRender = if (selectedDayFilter != null) listOf(selectedDayFilter!!) else (0..6).toList()
-
-        items(daysToRender) { dayIndex ->
-            val dayName = dayNames[dayIndex]
-            val daySlots = mealSlots.filter { it.dayOfWeek == dayIndex }
-
-            DayPlanCard(
-                dayName = dayName,
-                dayIndex = dayIndex,
-                slots = daySlots,
-                onSelectMeal = onSelectMeal,
-                onChangeMeal = onChangeMeal,
-                onToggleLock = onToggleLock,
-                onRegenerateDay = { onRegenerateDay(dayIndex) }
-            )
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-    }
     }
 }
 
 @Composable
-fun DayPlanCard(
+fun IosDayPlanSection(
     dayName: String,
     dayIndex: Int,
     slots: List<MealSlotEntity>,
@@ -223,68 +188,60 @@ fun DayPlanCard(
     onToggleLock: (String) -> Unit,
     onRegenerateDay: () -> Unit
 ) {
-    Card(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("day_card_${dayName.lowercase()}"),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(2.dp)
+            .testTag("day_card_${dayName.lowercase()}")
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            // Day Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = dayName.take(1),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = dayName.uppercase(),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+        // iOS Section Header with Day Name and Regenerate action
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IosSectionTitle(
+                text = dayName.uppercase(),
+                modifier = Modifier.padding(start = 0.dp)
+            )
 
-                OutlinedButton(
-                    onClick = onRegenerateDay,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.testTag("regenerate_day_button_${dayName.lowercase()}")
-                ) {
-                    Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Regenerate Day", fontSize = 11.sp)
-                }
-            }
+            Text(
+                text = "Regenerate Day",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = Color(0xFF007AFF),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onRegenerateDay() }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag("regenerate_day_button_${dayName.lowercase()}")
+            )
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Meal slots in this day
+        // iOS Grouped Card holding the Day's Meals
+        IosGroupedCard(
+            modifier = Modifier.fillMaxWidth()
+        ) {
             val periods = listOf("BREAKFAST", "LUNCH", "DINNER", "DRINK")
-            periods.forEach { period ->
-                val slot = slots.firstOrNull { it.mealPeriod == period }
-                if (slot != null) {
-                    MealSlotItem(
-                        slot = slot,
-                        onClick = { onSelectMeal(slot) },
-                        onChange = { onChangeMeal(slot.id) },
-                        onToggleLock = { onToggleLock(slot.id) }
+            val validSlots = periods.mapNotNull { period -> slots.firstOrNull { it.mealPeriod == period } }
+
+            validSlots.forEachIndexed { index, slot ->
+                IosMealSlotRow(
+                    slot = slot,
+                    onClick = { onSelectMeal(slot) },
+                    onChange = { onChangeMeal(slot.id) },
+                    onToggleLock = { onToggleLock(slot.id) }
+                )
+
+                if (index < validSlots.size - 1) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                        thickness = 0.5.dp,
+                        modifier = Modifier.padding(start = 54.dp)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
         }
@@ -292,116 +249,137 @@ fun DayPlanCard(
 }
 
 @Composable
-fun MealSlotItem(
+fun IosMealSlotRow(
     slot: MealSlotEntity,
     onClick: () -> Unit,
     onChange: () -> Unit,
     onToggleLock: () -> Unit
 ) {
-    val periodBadgeColor = when (slot.mealPeriod) {
-        "BREAKFAST" -> Color(0xFFFFF3E0) to Color(0xFFE65100)
-        "LUNCH" -> Color(0xFFE8F5E9) to Color(0xFF1B5E20)
-        "DINNER" -> Color(0xFFEDE7F6) to Color(0xFF512DA8)
-        "DRINK" -> Color(0xFFE0F7FA) to Color(0xFF006064)
-        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+    val periodConfig = when (slot.mealPeriod) {
+        "BREAKFAST" -> Triple(Color(0xFFFF9500), Color(0xFFFF9500).copy(alpha = 0.15f), "B")
+        "LUNCH" -> Triple(Color(0xFF34C759), Color(0xFF34C759).copy(alpha = 0.15f), "L")
+        "DINNER" -> Triple(Color(0xFF5856D6), Color(0xFF5856D6).copy(alpha = 0.15f), "D")
+        "DRINK" -> Triple(Color(0xFF007AFF), Color(0xFF007AFF).copy(alpha = 0.15f), "🥤")
+        else -> Triple(Color(0xFF8E8E93), Color(0xFF8E8E93).copy(alpha = 0.15f), "M")
     }
 
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("meal_slot_${slot.mealPeriod.lowercase()}"),
-        shape = RoundedCornerShape(12.dp),
-        color = if (slot.isCompleted) Color(0xFFF1F8E9) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        // Period Icon / Letter Avatar
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(periodConfig.second),
+            contentAlignment = Alignment.Center
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = periodBadgeColor.first
-                    ) {
-                        Text(
-                            text = slot.mealPeriod,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = periodBadgeColor.second,
-                            fontSize = 9.sp
-                        )
-                    }
+            Text(
+                text = periodConfig.third,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                ),
+                color = periodConfig.first
+            )
+        }
 
-                    if (slot.isLocked) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Locked",
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
+        Spacer(modifier = Modifier.width(12.dp))
 
-                    if (slot.isCompleted) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Eaten",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = slot.mealName,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                // Sub-items (protein, soup, swallow)
-                val subText = listOfNotNull(slot.proteinName, slot.soupName, slot.swallowName).joinToString(" • ")
-                if (subText.isNotBlank()) {
-                    Text(
-                        text = subText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Quick Actions: [Lock] [Change]
+        // Meal Details
+        Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onToggleLock,
-                    modifier = Modifier.size(32.dp)
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = periodConfig.second
                 ) {
-                    Icon(
-                        imageVector = if (slot.isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
-                        contentDescription = "Lock/Unlock",
-                        tint = if (slot.isLocked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
+                    Text(
+                        text = slot.mealPeriod,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp
+                        ),
+                        color = periodConfig.first
                     )
                 }
 
-                IconButton(
-                    onClick = onChange,
-                    modifier = Modifier.size(32.dp)
-                ) {
+                if (slot.isLocked) {
+                    Spacer(modifier = Modifier.width(6.dp))
                     Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Change Meal",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Locked",
+                        tint = Color(0xFFFF9500),
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+
+                if (slot.isCompleted) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "Completed",
+                        tint = Color(0xFF34C759),
+                        modifier = Modifier.size(12.dp)
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Text(
+                text = slot.mealName,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            val subText = listOfNotNull(slot.proteinName, slot.soupName, slot.swallowName).joinToString(" • ")
+            if (subText.isNotBlank()) {
+                Text(
+                    text = subText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = Color(0xFF8E8E93)
+                )
+            }
+        }
+
+        // Action Buttons: Lock & Change & Chevron
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onToggleLock,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = if (slot.isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                    contentDescription = "Lock/Unlock",
+                    tint = if (slot.isLocked) Color(0xFFFF9500) else Color(0xFF8E8E93),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+
+            IconButton(
+                onClick = onChange,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Change Meal",
+                    tint = Color(0xFF007AFF),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(2.dp))
+
+            IosChevron()
         }
     }
 }

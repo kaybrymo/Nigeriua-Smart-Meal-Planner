@@ -78,6 +78,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.*
 import com.example.data.model.KitchenCatalogData
 import com.example.data.model.MealEntity
 import com.example.data.model.PantryItemEntity
@@ -163,29 +164,48 @@ fun PantryScreen(
         showChefAiDialog = true
     }
 
-    LazyColumn(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .testTag("pantry_screen_container"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .background(Color.Transparent),
+        contentAlignment = Alignment.TopCenter
     ) {
-        // Hero Card: Introduction & Action Hub
-        item {
-            Card(
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .fillMaxSize()
+                .testTag("pantry_screen_container"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // iOS Large Title Header
+            item {
+                IosLargeTitle(
+                    title = "Foodstuff",
+                    subtitle = "KITCHEN INVENTORY",
+                    action = {
+                        IosStatusBadge(
+                            text = "${availableItems.size} IN STOCK",
+                            color = Color(0xFF34C759)
+                        )
+                    }
+                )
+            }
+
+            // Hero Card: Introduction & Action Hub
+            item {
+            GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("pantry_hero_card"),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                ),
-                elevation = CardDefaults.cardElevation(2.dp)
+                shape = RoundedCornerShape(22.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                borderColor = Color.White.copy(alpha = 0.55f),
+                elevation = 4.dp,
+                contentPadding = PaddingValues(18.dp)
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1421,10 +1441,8 @@ fun PantryScreen(
 
         // Section Title for Inventory
         item {
-            Text(
-                text = if (selectedCategoryFilter == "All") "Foodstuff in Cupboards & Fridge (${filteredItems.size})" else "$selectedCategoryFilter Foodstuff in Kitchen (${filteredItems.size})",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
+            IosSectionTitle(
+                text = if (selectedCategoryFilter == "All") "FOODSTUFF IN CUPBOARDS & FRIDGE (${filteredItems.size})" else "$selectedCategoryFilter FOODSTUFF IN KITCHEN (${filteredItems.size})"
             )
         }
 
@@ -1487,6 +1505,7 @@ fun PantryScreen(
         item {
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
     }
 
     // Chef Gemini Advice Dialog
@@ -1583,23 +1602,16 @@ fun PantryItemCard(
     onToggleAvailable: (Boolean) -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(
+    IosGroupedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("pantry_item_row_${item.id}"),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (item.isAvailable)
-                MaterialTheme.colorScheme.surface
-            else
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        ),
-        elevation = CardDefaults.cardElevation(if (item.isAvailable) 2.dp else 0.dp)
+        shape = RoundedCornerShape(14.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -1609,11 +1621,11 @@ fun PantryItemCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(
                             if (item.isAvailable)
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                                Color(0xFF34C759).copy(alpha = 0.15f)
                             else
                                 MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                         ),
@@ -1622,8 +1634,8 @@ fun PantryItemCard(
                     Icon(
                         imageVector = if (item.isAvailable) Icons.Default.Check else Icons.Default.Kitchen,
                         contentDescription = null,
-                        tint = if (item.isAvailable) MaterialTheme.colorScheme.primary else Color.Gray,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (item.isAvailable) Color(0xFF34C759) else Color.Gray,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
@@ -1632,32 +1644,33 @@ fun PantryItemCard(
                 Column {
                     Text(
                         text = item.name,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = if (item.isAvailable) MaterialTheme.colorScheme.onSurface else Color.Gray
-                        )
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        ),
+                        color = if (item.isAvailable) MaterialTheme.colorScheme.onSurface else Color(0xFF8E8E93)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant
+                            shape = RoundedCornerShape(5.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
                         ) {
                             Text(
                                 text = item.category,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
                         Text(
                             text = item.quantity,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (item.isAvailable) MaterialTheme.colorScheme.primary else Color.Gray
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = if (item.isAvailable) Color(0xFF007AFF) else Color(0xFF8E8E93)
                         )
                     }
                 }
@@ -1668,8 +1681,10 @@ fun PantryItemCard(
                     checked = item.isAvailable,
                     onCheckedChange = onToggleAvailable,
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.primary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = Color(0xFF34C759),
+                        uncheckedThumbColor = Color.White,
+                        uncheckedTrackColor = Color(0xFFE5E5EA)
                     ),
                     modifier = Modifier.testTag("pantry_toggle_${item.id}")
                 )
@@ -1681,7 +1696,7 @@ fun PantryItemCard(
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Delete item",
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
+                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.75f),
                         modifier = Modifier.size(18.dp)
                     )
                 }

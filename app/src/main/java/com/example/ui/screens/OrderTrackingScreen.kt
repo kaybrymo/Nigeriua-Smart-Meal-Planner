@@ -73,6 +73,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.ui.theme.GlassCard
+import com.example.ui.theme.GlassSurface
 import com.example.data.model.ShoppingRequestEntity
 import com.example.ui.viewmodel.AppScreen
 import java.text.NumberFormat
@@ -140,7 +142,7 @@ fun OrderTrackingScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color.Transparent)
             .testTag("order_tracking_screen"),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -156,15 +158,17 @@ fun OrderTrackingScreen(
             ) {
                 // Header
                 item {
-                    Card(
+                    GlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("order_tracking_header_card"),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(2.dp)
+                        shape = RoundedCornerShape(22.dp),
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                        borderColor = Color.White.copy(alpha = 0.55f),
+                        elevation = 4.dp,
+                        contentPadding = PaddingValues(16.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -750,12 +754,298 @@ fun OrderTrackingScreen(
                             }
                         }
                     }
-                    }
                 }
             }
         }
     }
 }
+
+        // Dispatch Assignment Dialog for Express Delivery
+        if (dispatchingOrder != null) {
+            val order = dispatchingOrder!!
+            val shortId = order.id.takeLast(6).uppercase()
+            val vendorStoreName = order.vendorBusinessName.ifBlank { "Store" }
+            val vendorContactPhone = order.vendorPhone.ifBlank { "0801 234 5678" }
+
+            val ownRiderPresets: List<Triple<String, String, String>> = listOf(
+                Triple("🏍️ My Own Bike", "$vendorStoreName Rider (In-House Bike)", vendorContactPhone),
+                Triple("🏪 Store Staff", "$vendorStoreName Staff Drop-off", vendorContactPhone),
+                Triple("👨 Store Errand Boy", "Musa (Store Rider)", vendorContactPhone)
+            )
+
+            val courierPresets: List<Triple<String, String, String>> = listOf(
+                Triple("Gokada", "Babatunde Alabi (Gokada)", "0803 456 7891"),
+                Triple("Kwik Delivery", "Emeka Okonkwo (Kwik)", "0812 345 6789"),
+                Triple("MAX.ng Logistics", "Ibrahim Danladi (MAX.ng)", "0809 876 5432"),
+                Triple("Chowdeck Fleet", "Tunde Bakare (Chowdeck)", "0701 234 5678"),
+                Triple("Ahmed Express", "Ahmed Musa (Ahmed Express)", "0800 123 4567")
+            )
+
+            Dialog(onDismissRequest = { dispatchingOrder = null }) {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp)
+                        .testTag("tracking_dispatch_dialog")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                    ) {
+                        Text(
+                            text = "Assign Dispatch & Send Out",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Order #ORD-$shortId • ${order.householdName.ifBlank { "Customer" }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Text(
+                            text = "Fulfillment Logistics Mode:",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = isOwnBikeMode,
+                                onClick = {
+                                    isOwnBikeMode = true
+                                    dispatchName = "$vendorStoreName Rider (In-House Bike)"
+                                    dispatchPhone = vendorContactPhone
+                                    dispatchReference = "OWN-BIKE-$shortId"
+                                },
+                                label = { Text("🏍️ Own Bike / Rider", fontSize = 12.sp, fontWeight = if (isOwnBikeMode) FontWeight.Bold else FontWeight.Normal) },
+                                modifier = Modifier.weight(1f).testTag("mode_own_bike_chip")
+                            )
+
+                            FilterChip(
+                                selected = !isOwnBikeMode,
+                                onClick = {
+                                    isOwnBikeMode = false
+                                    dispatchName = "Babatunde Alabi (Gokada)"
+                                    dispatchPhone = "0803 456 7891"
+                                    dispatchReference = "GOK-$shortId"
+                                },
+                                label = { Text("🚚 Courier Partner", fontSize = 12.sp, fontWeight = if (!isOwnBikeMode) FontWeight.Bold else FontWeight.Normal) },
+                                modifier = Modifier.weight(1f).testTag("mode_courier_chip")
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        if (isOwnBikeMode) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFE8F5E9),
+                                border = BorderStroke(1.dp, Color(0xFFA5D6A7)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text(
+                                        text = "✅ In-House Delivery (Vendor's Own Motorcycle)",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color(0xFF2E7D32)
+                                    )
+                                    Text(
+                                        text = "No courier commission. Store's own staff or personal bike completes the delivery.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFF1B5E20),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = "Quick In-House Presets:",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(ownRiderPresets) { (label, rName, rPhone) ->
+                                    val isSelected = dispatchName == rName
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) Color(0xFFC8E6C9) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        border = BorderStroke(1.dp, if (isSelected) Color(0xFF2E7D32) else Color.Transparent),
+                                        modifier = Modifier.clickable {
+                                            dispatchName = rName
+                                            dispatchPhone = rPhone
+                                            dispatchReference = if (label.contains("Staff")) "INHOUSE-$shortId" else "OWN-BIKE-$shortId"
+                                        }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal),
+                                            color = if (isSelected) Color(0xFF1B5E20) else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFFFF3E0),
+                                border = BorderStroke(1.dp, Color(0xFFFFB74D)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text(
+                                        text = "🚚 3rd-Party Courier Partner",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color(0xFFE65100)
+                                    )
+                                    Text(
+                                        text = "Dispatched via logistics partner with waybill tracking number.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFBF360C),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = "Select Courier Partner:",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(courierPresets) { (partner, rider, phone) ->
+                                    val isSelected = dispatchName == rider
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) Color(0xFFFFE0B2) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        border = BorderStroke(1.dp, if (isSelected) Color(0xFFE65100) else Color.Transparent),
+                                        modifier = Modifier.clickable {
+                                            dispatchName = rider
+                                            dispatchPhone = phone
+                                            val prefix = partner.take(3).uppercase()
+                                            dispatchReference = "$prefix-$shortId"
+                                        }
+                                    ) {
+                                        Text(
+                                            text = partner,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal),
+                                            color = if (isSelected) Color(0xFFE65100) else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedTextField(
+                            value = dispatchName,
+                            onValueChange = { dispatchName = it },
+                            label = { Text(if (isOwnBikeMode) "Rider Name (Store In-House)" else "Courier Company / Rider Name") },
+                            modifier = Modifier.fillMaxWidth().testTag("dispatch_name_field"),
+                            singleLine = true
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedTextField(
+                            value = dispatchPhone,
+                            onValueChange = { dispatchPhone = it },
+                            label = { Text("Rider Phone Number") },
+                            modifier = Modifier.fillMaxWidth().testTag("dispatch_phone_field"),
+                            singleLine = true
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedTextField(
+                            value = dispatchReference,
+                            onValueChange = { dispatchReference = it },
+                            label = { Text("Waybill / Tracking Reference") },
+                            modifier = Modifier.fillMaxWidth().testTag("dispatch_ref_field"),
+                            singleLine = true
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = { dispatchingOrder = null }) {
+                                Text("Cancel")
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = {
+                                    val defaultRider = if (isOwnBikeMode) "$vendorStoreName Rider (In-House Bike)" else "Ahmed Musa (Ahmed Express)"
+                                    val finalRider = dispatchName.ifBlank { defaultRider }
+                                    val finalPhone = dispatchPhone.ifBlank { vendorContactPhone }
+                                    val defaultRef = if (isOwnBikeMode) "OWN-BIKE-$shortId" else "DSP-$shortId"
+                                    val finalRef = dispatchReference.ifBlank { defaultRef }
+                                    onUpdateOrderStatusDetailed?.invoke(
+                                        order.id,
+                                        "OUT_FOR_DELIVERY",
+                                        null,
+                                        finalRider,
+                                        finalPhone,
+                                        finalRef
+                                    )
+                                    val message = if (isOwnBikeMode) {
+                                        "Order sent out with in-house rider ($finalRider)! 🛵"
+                                    } else {
+                                        "Order sent out with courier ($finalRider)! 🛵"
+                                    }
+                                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                    dispatchingOrder = null
+                                },
+                                modifier = Modifier.testTag("confirm_dispatch_send_out_button"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isOwnBikeMode) Color(0xFF2E7D32) else Color(0xFFE65100)
+                                ),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isOwnBikeMode) "Send Out with Own Rider 🛵" else "Assign Rider & Send Out 🛵",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

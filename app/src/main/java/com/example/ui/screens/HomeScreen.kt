@@ -58,13 +58,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.GlassCard
+import com.example.ui.theme.GlassSurface
 import androidx.compose.ui.unit.sp
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.OpenInNew
+import com.example.ui.theme.*
 import com.example.service.GoogleAccountState
 import com.example.data.model.HouseholdEntity
 import com.example.data.model.MealHistoryEntity
@@ -102,7 +106,7 @@ fun HomeScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(Color.Transparent),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -110,82 +114,101 @@ fun HomeScreen(
                 .widthIn(max = 640.dp)
                 .fillMaxSize()
                 .testTag("home_screen_scroll"),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-        // Hero Greeting Banner
-        item {
-            Card(
+            // iOS Large Title
+            item {
+                IosLargeTitle(
+                    title = "Today",
+                    subtitle = "NIGERIAN MEAL PLANNER",
+                    action = {
+                        IosStatusBadge(
+                            text = todayName.uppercase(),
+                            color = Color(0xFF007AFF)
+                        )
+                    }
+                )
+            }
+
+            // Hero Greeting Banner
+            item {
+            GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("household_greeting_card"),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                shape = RoundedCornerShape(22.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                borderColor = Color.White.copy(alpha = 0.60f),
+                elevation = 6.dp,
+                contentPadding = PaddingValues(18.dp)
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "Ẹ n lẹ o / Sannu / Nnọ!",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = household?.name ?: "My Nigerian Household",
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Restaurant,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Ẹ n lẹ o / Sannu / Nnọ!",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = household?.name ?: "My Nigerian Household",
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    GlassSurface(
+                        shape = CircleShape,
+                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        borderColor = Color.White.copy(alpha = 0.50f),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(44.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color.White.copy(alpha = 0.8f)
-                        ) {
-                            Text(
-                                text = "👨‍👩‍👧‍👦 ${household?.adultCount ?: 2} Adults, ${household?.childrenCount ?: 2} Kids",
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Restaurant,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
+                    }
+                }
 
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color.White.copy(alpha = 0.8f)
-                        ) {
-                            Text(
-                                text = "🍲 ${household?.primaryCuisine ?: "Yoruba"} Cuisine",
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GlassSurface(
+                        shape = RoundedCornerShape(10.dp),
+                        containerColor = Color.White.copy(alpha = 0.75f),
+                        borderColor = Color.White.copy(alpha = 0.60f)
+                    ) {
+                        Text(
+                            text = "👨‍👩‍👧‍👦 ${household?.adultCount ?: 2} Adults, ${household?.childrenCount ?: 2} Kids",
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    GlassSurface(
+                        shape = RoundedCornerShape(10.dp),
+                        containerColor = Color.White.copy(alpha = 0.75f),
+                        borderColor = Color.White.copy(alpha = 0.60f)
+                    ) {
+                        Text(
+                            text = "🍲 ${household?.primaryCuisine ?: "Yoruba"} Cuisine",
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }
@@ -194,18 +217,19 @@ fun HomeScreen(
         // 2-Device Menu Sync (QR) Banner
         if (onOpenSync != null) {
             item {
-                Card(
+                GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("home_partner_sync_card")
-                        .clickable { onOpenSync() },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .testTag("home_partner_sync_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
+                    borderColor = Color.White.copy(alpha = 0.50f),
+                    elevation = 4.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { onOpenSync() }
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -263,28 +287,35 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "Today's Timetable ($todayName)",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Balanced Nigerian breakfast, lunch, dinner & natural drink",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                IosSectionTitle(
+                    text = "TODAY'S TIMETABLE • ${todayName.uppercase()}",
+                    modifier = Modifier.padding(bottom = 0.dp)
+                )
 
-                IconButton(
-                    onClick = { onRegenerateDay(todayIndex) },
-                    modifier = Modifier.testTag("regenerate_today_button")
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF007AFF).copy(alpha = 0.12f))
+                        .clickable { onRegenerateDay(todayIndex) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("regenerate_today_button"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Regenerate Today",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Regenerate Today",
+                            tint = Color(0xFF007AFF),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Refresh",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF007AFF)
+                        )
+                    }
                 }
             }
         }
@@ -331,21 +362,19 @@ fun HomeScreen(
 
         // Feature Highlight: Kitchen Foodstuff / Cook From What You Have
         item {
-            Card(
+            GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onNavigate(AppScreen.KITCHEN_FOODSTUFF) }
                     .testTag("home_kitchen_foodstuff_banner"),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)
-                ),
-                elevation = CardDefaults.cardElevation(2.dp)
+                shape = RoundedCornerShape(20.dp),
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                borderColor = Color.White.copy(alpha = 0.55f),
+                elevation = 4.dp,
+                contentPadding = PaddingValues(16.dp),
+                onClick = { onNavigate(AppScreen.KITCHEN_FOODSTUFF) }
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -386,13 +415,14 @@ fun HomeScreen(
                         }
                     }
 
-                    Surface(
+                    GlassSurface(
                         shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.tertiary
+                        containerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.9f),
+                        borderColor = Color.White.copy(alpha = 0.50f)
                     ) {
                         Text(
                             text = "Open",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = Color.White
                         )
@@ -402,131 +432,62 @@ fun HomeScreen(
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Card(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onNavigate(AppScreen.WEEKLY_PLAN) }
-                        .testTag("home_open_weekly_planner_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(2.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarMonth,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "7-Day Timetable",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = "Full week rotation",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Card(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onNavigate(AppScreen.SHOPPING_LIST) }
-                        .testTag("home_open_shopping_list_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(2.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.ShoppingCart,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Shopping List",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = "Extracted ingredients",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
+            IosSectionTitle(
+                text = "QUICK NAVIGATION",
+                modifier = Modifier.padding(top = 8.dp)
+            )
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            IosGroupedCard(
+                modifier = Modifier.testTag("home_quick_shortcuts_group")
             ) {
-                Card(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onNavigate(AppScreen.KITCHEN_FOODSTUFF) }
-                        .testTag("home_open_pantry_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(2.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.SoupKitchen,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Kitchen Foodstuff",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = "Items in your kitchen",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Card(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onNavigate(AppScreen.FOOD_EXPLORER) }
-                        .testTag("home_open_food_explorer_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(2.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Fastfood,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Food Explorer",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = "Nigerian dishes catalog",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                Column {
+                    IosCellRow(
+                        title = "7-Day Meal Timetable",
+                        subtitle = "Full week Nigerian breakfast, lunch & dinner",
+                        icon = Icons.Default.CalendarMonth,
+                        iconBgColor = Color(0xFF007AFF),
+                        showDivider = true,
+                        modifier = Modifier.testTag("home_open_weekly_planner_card"),
+                        onClick = { onNavigate(AppScreen.WEEKLY_PLAN) }
+                    )
+                    IosCellRow(
+                        title = "Kitchen Foodstuff",
+                        subtitle = "Track pantry ingredients & inventory status",
+                        icon = Icons.Default.SoupKitchen,
+                        iconBgColor = Color(0xFFFF9500),
+                        showDivider = true,
+                        modifier = Modifier.testTag("home_open_pantry_card"),
+                        onClick = { onNavigate(AppScreen.KITCHEN_FOODSTUFF) }
+                    )
+                    IosCellRow(
+                        title = "Market Shopping List",
+                        subtitle = "Smart ingredients & live Naira budget estimator",
+                        icon = Icons.Default.ShoppingCart,
+                        iconBgColor = Color(0xFF34C759),
+                        showDivider = true,
+                        modifier = Modifier.testTag("home_open_shopping_list_card"),
+                        onClick = { onNavigate(AppScreen.SHOPPING_LIST) }
+                    )
+                    IosCellRow(
+                        title = "Food Explorer",
+                        subtitle = "Complete catalog of authentic Nigerian dishes",
+                        icon = Icons.Default.Fastfood,
+                        iconBgColor = Color(0xFFAF52DE),
+                        showDivider = true,
+                        modifier = Modifier.testTag("home_open_food_explorer_card"),
+                        onClick = { onNavigate(AppScreen.FOOD_EXPLORER) }
+                    )
+                    IosCellRow(
+                        title = "Household & Preferences",
+                        subtitle = "Family size, dietary rules & heritage cuisine",
+                        icon = Icons.Default.Settings,
+                        iconBgColor = Color(0xFF8E8E93),
+                        showDivider = false,
+                        modifier = Modifier.testTag("home_open_preferences_card"),
+                        onClick = { onNavigate(AppScreen.PROFILE_PREFERENCES) }
+                    )
                 }
             }
         }
@@ -612,141 +573,139 @@ fun TodayMealCard(
         else -> "🍽️"
     }
 
-    Card(
+    GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
             .testTag("today_meal_card_${slot.mealPeriod.lowercase()}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (slot.isCompleted) Color(0xFFF1F8E9) else MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(2.dp)
+        shape = RoundedCornerShape(20.dp),
+        containerColor = if (slot.isCompleted) Color(0xDCF1F8E9) else MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+        borderColor = if (slot.isCompleted) Color(0x9981C784) else Color.White.copy(alpha = 0.55f),
+        elevation = 3.dp,
+        contentPadding = PaddingValues(16.dp),
+        onClick = onClick
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = periodIcon, fontSize = 16.sp)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = slot.mealPeriod,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = periodIcon, fontSize = 16.sp)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = slot.mealPeriod,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (slot.isLocked) {
+                    GlassSurface(
+                        shape = RoundedCornerShape(8.dp),
+                        containerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.20f),
+                        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.40f),
+                        modifier = Modifier.padding(end = 4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Locked",
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = "Locked",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = onToggleLock,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = if (slot.isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                        contentDescription = "Toggle Lock",
+                        tint = if (slot.isLocked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (slot.isLocked) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f),
-                            modifier = Modifier.padding(end = 4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = "Locked",
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = "Locked",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.tertiary
-                                )
-                            }
-                        }
-                    }
+                IconButton(
+                    onClick = onChange,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Change Meal",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
 
-                    IconButton(
-                        onClick = onToggleLock,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (slot.isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
-                            contentDescription = "Toggle Lock",
-                            tint = if (slot.isLocked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+        Spacer(modifier = Modifier.height(6.dp))
 
-                    IconButton(
-                        onClick = onChange,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Change Meal",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+        Text(
+            text = slot.mealName,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        // Badges row
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            slot.proteinName?.let {
+                GlassSurface(
+                    shape = RoundedCornerShape(10.dp),
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                    borderColor = Color.White.copy(alpha = 0.40f)
+                ) {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = slot.mealName,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            // Badges row
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                slot.proteinName?.let {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer
-                    ) {
-                        Text(
-                            text = it,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
+            slot.soupName?.let {
+                GlassSurface(
+                    shape = RoundedCornerShape(10.dp),
+                    containerColor = Color(0xCCE8F5E9),
+                    borderColor = Color.White.copy(alpha = 0.40f)
+                ) {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF1B5E20)
+                    )
                 }
+            }
 
-                slot.soupName?.let {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFFE8F5E9)
-                    ) {
-                        Text(
-                            text = it,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF1B5E20)
-                        )
-                    }
-                }
-
-                slot.swallowName?.let {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFFFFF3E0)
-                    ) {
-                        Text(
-                            text = it,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFE65100)
-                        )
-                    }
+            slot.swallowName?.let {
+                GlassSurface(
+                    shape = RoundedCornerShape(10.dp),
+                    containerColor = Color(0xCCFFF3E0),
+                    borderColor = Color.White.copy(alpha = 0.40f)
+                ) {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFE65100)
+                    )
                 }
             }
         }

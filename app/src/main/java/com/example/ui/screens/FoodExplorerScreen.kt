@@ -63,6 +63,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.GlassCard
+import com.example.ui.theme.GlassSurface
 import com.example.data.model.DrinkEntity
 import com.example.data.model.MealEntity
 import com.example.data.model.PepperSoupEntity
@@ -152,7 +154,7 @@ fun FoodExplorerScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color.Transparent)
             .testTag("food_explorer_screen"),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -165,13 +167,15 @@ fun FoodExplorerScreen(
         ) {
             // Food Search Input Card
             item {
-                Card(
+                GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(2.dp)
+                    shape = RoundedCornerShape(22.dp),
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                    borderColor = Color.White.copy(alpha = 0.55f),
+                    elevation = 4.dp,
+                    contentPadding = PaddingValues(16.dp)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(
                                 shape = CircleShape,
@@ -246,17 +250,17 @@ fun FoodExplorerScreen(
 
             // The African Culinary Harmony Card
             item {
-                Card(
+                GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("food_harmony_card"),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                    ),
-                    elevation = CardDefaults.cardElevation(2.dp)
+                    shape = RoundedCornerShape(22.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    borderColor = Color.White.copy(alpha = 0.60f),
+                    elevation = 4.dp,
+                    contentPadding = PaddingValues(18.dp)
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

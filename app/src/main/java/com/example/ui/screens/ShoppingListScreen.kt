@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -84,6 +85,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.*
 import com.example.data.model.ShoppingListItemEntity
 import com.example.service.PdfExportService
 import java.text.NumberFormat
@@ -108,12 +110,10 @@ fun ShoppingListScreen(
     var isAddingItem by remember { mutableStateOf(false) }
     var isGeneratingPdf by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var selectedFulfillmentOption by remember { mutableStateOf("Express Dispatch Delivery") }
-    var currentDispatchNumber by remember(activeDispatchNumber) {
-        mutableStateOf(activeDispatchNumber ?: "DSP-LAG-84920")
-    }
     var showProcessSheet by remember { mutableStateOf(false) }
     var selectedProcessTab by remember { mutableStateOf(0) }
+    var isSummarySectionVisible by remember { mutableStateOf(false) }
+    var summaryActiveTab by remember { mutableStateOf(0) }
 
     // Map of locally edited prices to make inputs responsive and smooth without resetting
     val localPrices = remember { mutableStateMapOf<String, String>() }
@@ -183,7 +183,7 @@ fun ShoppingListScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color.Transparent)
             .testTag("shopping_list_screen"),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -195,145 +195,348 @@ fun ShoppingListScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header Card: Summary & Budget Overview
+                // iOS Large Title Header
                 item {
-                    Card(
+                    IosLargeTitle(
+                        title = "Shopping List",
+                        subtitle = "MARKET & INGREDIENTS",
+                        action = {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(if (isSummarySectionVisible) Color(0xFF8E8E93) else Color(0xFF007AFF))
+                                    .clickable { isSummarySectionVisible = !isSummarySectionVisible }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    .testTag("process_button_before_summary"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = if (isSummarySectionVisible) Icons.Default.Close else Icons.Default.ReceiptLong,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (isSummarySectionVisible) "Close" else "Process",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    )
+                }
+
+                // Header Card with Process Button & Tabs BEFORE Market List Summary
+                item {
+                    GlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("shopping_list_progress_card"),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(2.dp)
+                            .testTag("shopping_list_process_header_card"),
+                        shape = RoundedCornerShape(22.dp),
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                        borderColor = Color.White.copy(alpha = 0.55f),
+                        elevation = 4.dp,
+                        contentPadding = PaddingValues(16.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Market Shopping List",
                                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "$householdName • 7-Day Plan Aggregation",
+                                        text = "$householdName • $totalCount items ($purchasedCount bought)",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
 
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer
+                                // Prominent Process Button BEFORE the Market List Summary
+                                Button(
+                                    onClick = {
+                                        isSummarySectionVisible = !isSummarySectionVisible
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (isSummarySectionVisible) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                                    ),
+                                    modifier = Modifier.testTag("process_button_before_summary")
                                 ) {
+                                    Icon(
+                                        imageVector = if (isSummarySectionVisible) Icons.Default.Close else Icons.Default.ReceiptLong,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "$purchasedCount of $totalCount bought",
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        text = if (isSummarySectionVisible) "Hide Summary" else "Process ⚡",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
                                     )
                                 }
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
-                            )
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            // Budget & Selection Stat Pills
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            // Process & Find Vendor Tabs
+                            TabRow(
+                                selectedTabIndex = summaryActiveTab,
+                                containerColor = Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.primary,
+                                divider = {}
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(
-                                            text = "Selected to Buy",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                                        )
-                                        Text(
-                                            text = "$selectedCount items",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFFE8F5E9),
-                                    modifier = Modifier.weight(1.2f)
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(
-                                            text = "Estimated Budget",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFF2E7D32)
-                                        )
-                                        Text(
-                                            text = "₦${currencyFormatter.format(totalBudget)}",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                            color = Color(0xFF1B5E20)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            // Action Buttons: Market Vendors & Auto-Estimate Prices
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
+                                Tab(
+                                    selected = summaryActiveTab == 0 && isSummarySectionVisible,
                                     onClick = {
-                                        shoppingList.forEach { item ->
-                                            val estimated = estimateDefaultNigerianPrice(item.itemName)
-                                            localPrices[item.id] = estimated.toInt().toString()
-                                            onUpdatePrice(item.id, estimated)
-                                        }
-                                        Toast.makeText(context, "Market standard prices applied!", Toast.LENGTH_SHORT).show()
+                                        summaryActiveTab = 0
+                                        isSummarySectionVisible = true
                                     },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(vertical = 4.dp, horizontal = 6.dp)
-                                ) {
-                                    Icon(Icons.Default.PriceCheck, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Auto-Estimate Prices", fontSize = 11.sp)
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.PriceCheck, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Market Summary", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                )
+
+                                Tab(
+                                    selected = summaryActiveTab == 1 && isSummarySectionVisible,
+                                    onClick = {
+                                        summaryActiveTab = 1
+                                        isSummarySectionVisible = true
+                                    },
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.Storefront, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Find Vendor", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // The Section Comes Out dynamically instead of it being fixed on the screen!
+                item {
+                    AnimatedVisibility(visible = isSummarySectionVisible) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shopping_list_progress_card"),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+                            elevation = CardDefaults.cardElevation(2.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                if (summaryActiveTab == 0) {
+                                    // ============================================
+                                    // TAB 0: MARKET LIST SUMMARY & BUDGET
+                                    // ============================================
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = "Market List Summary & Budget",
+                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "Real-time estimated market budget",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer
+                                        ) {
+                                            Text(
+                                                text = "$purchasedCount of $totalCount bought",
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    )
+
+                                    Spacer(modifier = Modifier.height(12.dp))
+
+                                    // Budget & Selection Stat Pills
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Text(
+                                                    text = "Selected to Buy",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                                Text(
+                                                    text = "$selectedCount items",
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                            }
+                                        }
+
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Color(0xFFE8F5E9),
+                                            modifier = Modifier.weight(1.2f)
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Text(
+                                                    text = "Estimated Budget",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color(0xFF2E7D32)
+                                                )
+                                                Text(
+                                                    text = "₦${currencyFormatter.format(totalBudget)}",
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                    color = Color(0xFF1B5E20)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(12.dp))
+
+                                    // Action Buttons: Market Vendors & Auto-Estimate Prices
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                shoppingList.forEach { item ->
+                                                    val estimated = estimateDefaultNigerianPrice(item.itemName)
+                                                    localPrices[item.id] = estimated.toInt().toString()
+                                                    onUpdatePrice(item.id, estimated)
+                                                }
+                                                Toast.makeText(context, "Market standard prices applied!", Toast.LENGTH_SHORT).show()
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(vertical = 4.dp, horizontal = 6.dp)
+                                        ) {
+                                            Icon(Icons.Default.PriceCheck, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Auto-Estimate Prices", fontSize = 11.sp)
+                                        }
+
+                                        Button(
+                                            onClick = {
+                                                summaryActiveTab = 1
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                            contentPadding = PaddingValues(vertical = 4.dp, horizontal = 6.dp)
+                                        ) {
+                                            Icon(Icons.Default.Storefront, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Find Vendors →", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                } else {
+                                    // ============================================
+                                    // TAB 1: FIND VENDORS & PROCESS TAB
+                                    // ============================================
+                                    Text(
+                                        text = "Find Market Vendors & Process",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Route your selected $selectedCount market items (Est. ₦${currencyFormatter.format(totalBudget)}) to verified stall vendors or request courier delivery.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+
+                                    Spacer(modifier = Modifier.height(12.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = { onNavigateToMarketplace() },
+                                            modifier = Modifier
+                                                .weight(1.2f)
+                                                .testTag("match_vendors_button"),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
+                                        ) {
+                                            Icon(Icons.Default.Storefront, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Browse Vendors 🏪", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+
+                                        Button(
+                                            onClick = {
+                                                selectedProcessTab = 0
+                                                showProcessSheet = true
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                                        ) {
+                                            Icon(Icons.Default.ReceiptLong, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Process Order", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
 
-                                Button(
-                                    onClick = { onNavigateToMarketplace() },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("match_vendors_button"),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                                    contentPadding = PaddingValues(vertical = 4.dp, horizontal = 6.dp)
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center
                                 ) {
-                                    Icon(Icons.Default.Storefront, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Find Vendors", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    TextButton(
+                                        onClick = { isSummarySectionVisible = false },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("▲ Close / Collapse Section", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                    }
                                 }
                             }
                         }
@@ -344,15 +547,17 @@ fun ShoppingListScreen(
                 // SEARCH & QUICK-UPDATE SHOPPING BAR (Immediate Access)
                 // ============================================================
                 item {
-                    Card(
+                    GlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("shopping_list_search_card"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(2.dp)
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                        borderColor = Color.White.copy(alpha = 0.50f),
+                        elevation = 3.dp,
+                        contentPadding = PaddingValues(14.dp)
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
+                        Column {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -671,11 +876,9 @@ fun ShoppingListScreen(
                     // Grouped Items by Category
                     groupedItems.forEach { (category, items) ->
                         item {
-                            Text(
-                                text = category,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 6.dp)
+                            IosSectionTitle(
+                                text = category.uppercase(),
+                                modifier = Modifier.padding(top = 8.dp)
                             )
                         }
 
@@ -685,20 +888,18 @@ fun ShoppingListScreen(
                                 if (item.price % 1.0 == 0.0) item.price.toInt().toString() else item.price.toString()
                             } else ""
 
-                            Card(
+                            GlassCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("shopping_item_${item.itemName.lowercase().replace(" ", "_")}"),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (item.isPurchased) Color(0xFFF1F8E9) else MaterialTheme.colorScheme.surface
-                                ),
-                                elevation = CardDefaults.cardElevation(1.dp)
+                                shape = RoundedCornerShape(14.dp),
+                                containerColor = if (item.isPurchased) Color(0xDCF1F8E9) else MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                                borderColor = if (item.isPurchased) Color(0x9981C784) else Color.White.copy(alpha = 0.45f),
+                                elevation = 1.dp,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -1119,103 +1320,125 @@ fun ShoppingListScreen(
                             )
                         }
                     } else {
-                        // Tab 1 Content: Summary & Generate PDF
-                        Text(
-                            text = "Choose Fulfillment Method:",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // Tab 1 Content: Summary & Generate PDF (Direct Proceed without asking for fulfillment method)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            listOf("Express Dispatch Delivery", "Market Stall Pickup").forEach { option ->
-                                val isSelected = selectedFulfillmentOption == option
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = {
-                                        selectedFulfillmentOption = option
-                                        if (option.contains("Dispatch", ignoreCase = true)) {
-                                            currentDispatchNumber = activeDispatchNumber ?: "DSP-LAG-${(10000..99999).random()}"
-                                        }
-                                    },
-                                    label = {
-                                        Text(
-                                            text = option,
-                                            fontSize = 11.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        if (isSelected) {
-                                            Icon(
-                                                imageVector = if (option.contains("Dispatch", ignoreCase = true)) Icons.Default.LocalShipping else Icons.Default.Storefront,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-
-                        // Dispatch Number Badge
-                        if (selectedFulfillmentOption.contains("Dispatch", ignoreCase = true)) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFFFFF3E0),
-                                border = BorderStroke(1.dp, Color(0xFFFFB74D)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("dispatch_number_badge")
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(42.dp)
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = Icons.Default.LocalShipping,
+                                            imageVector = Icons.Default.PictureAsPdf,
                                             contentDescription = null,
-                                            tint = Color(0xFFE65100),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column {
-                                            Text(
-                                                text = "Assigned Dispatch Number",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFFE65100),
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            Text(
-                                                text = currentDispatchNumber,
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                                color = Color(0xFFBF360C)
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = Color(0xFFE65100)
-                                    ) {
-                                        Text(
-                                            text = "LIVE DISPATCH",
-                                            color = Color.White,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(22.dp)
                                         )
                                     }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Export Market Shopping List",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "$selectedCount items ready with price estimates (Total: ₦${currencyFormatter.format(totalBudget)}). Ready for sharing or printing.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Highlights Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "A4 Format",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.PriceCheck,
+                                        contentDescription = null,
+                                        tint = Color(0xFF2E7D32),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Naira Budget",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.weight(1.1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.Share,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "WhatsApp / Share",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
 
                         // Option A: Proceed & Generate PDF
                         Button(
@@ -1256,6 +1479,7 @@ fun ShoppingListScreen(
                                 .height(54.dp)
                                 .testTag("generate_pdf_button"),
                             shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             enabled = !isGeneratingPdf && shoppingList.isNotEmpty()
                         ) {
                             if (isGeneratingPdf) {
@@ -1275,7 +1499,7 @@ fun ShoppingListScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "Proceed & Generate PDF",
-                                    fontSize = 14.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
