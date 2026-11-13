@@ -1,0 +1,154 @@
+"use client";
+import { ArrowLeft, ArrowRight, Check, Minus, Plus, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { logoutAction } from "@/app/(auth)/actions";
+import { CUISINES } from "@/lib/data/seed";
+import { effectiveServings } from "@/lib/engine/scaler";
+import { NIGERIAN_STATES } from "@/lib/types";
+import { cx, Field, Logo, Spinner } from "./ui";
+
+type MealLite = { name: string; category: string; associatedCuisines: string };
+const STEPS = ["Household", "Cuisine", "Tastes"];
+
+function Counter({ label, hint, value, min, onChange }: { label: string; hint: string; value: number; min: number; onChange: (n: number) => void }) {
+  return (
+    <div className="flex items-center justify-between rounded-2xl border border-line bg-white p-4">
+      <div><p className="text-sm font-semibold">{label}</p><p className="text-xs text-ink-mute">{hint}</p></div>
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} className="btn-outline h-9 w-9 rounded-full p-0" aria-label={`Fewer ${label}`}><Minus size={15} /></button>
+        <span className="display w-6 text-center text-xl font-semibold" aria-live="polite">{value}</span>
+        <button type="button" onClick={() => onChange(Math.min(30, value + 1))} className="btn-outline h-9 w-9 rounded-full p-0" aria-label={`More ${label}`}><Plus size={15} /></button>
+      </div>
+    </div>
+  );
+}
+
+export function OnboardingWizard({ userName, meals }: { userName: string; meals: MealLite[] }) {
+  const first = userName.split(" ")[0];
+  const [step, setStep] = useState(0);
+  const [name, setName] = useState(`${userName.split(" ").slice(-1)[0]} Family`);
+  const [adults, setAdults] = useState(2);
+  const [kids, setKids] = useState(2);
+  const [state, setState] = useState("Lagos");
+  const [city, setCity] = useState("Lagos");
+  const [phone, setPhone] = useState("");
+  const [primary, setPrimary] = useState("Yoruba");
+  const [secondary, setSecondary] = useState("Popular across Nigeria");
+  const [mixed, setMixed] = useState<string[]>([]);
+  const [favs, setFavs] = useState<string[]>([]);
+  const [stock, setStock] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const isMixed = primary === "Mixed Nigerian";
+  const heritage = CUISINES.filter((c) => c !== "Mixed Nigerian" && c !== "Popular across Nigeria");
+  const relevant = meals.filter((m) => {
+    const cs = m.associatedCuisines;
+    const wanted = isMixed ? mixed : [primary, secondary];
+    return cs.includes("Popular across Nigeria") || wanted.some((w) => cs.includes(w));
+  });
+  const shown = (relevant.length >= 12 ? relevant : meals).slice(0, 36);
+  const toggle = (list: string[], set: (x: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const canNext = step === 0 ? name.trim().length >= 2 && city.trim().length >= 2 : step === 1 ? !isMixed || mixed.length >= 2 : true;
+
+  async function finish() {
+    setSaving(true);
+    setError("");
+    try {
+      const res = await fetch("/api/action", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "completeOnboarding", payload: {
+          name: name.trim(), adultCount: adults, childrenCount: kids, primaryCuisine: primary,
+          secondaryCuisine: isMixed ? mixed.join(", ") : secondary, state, city: city.trim(), phone: phone.trim(), favourites: favs, stockPantry: stock,
+        } }),
+      });
+      const json = await res.json();
+      if (!json.ok) { setError(json.error || "We could not save your household. Please try again."); setSaving(false); return; }
+      window.location.href = "/home";
+    } catch {
+      setError("You appear to be offline. Check your connection and try again.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="min-h-dvh bg-ivory">
+      <header className="flex items-center justify-between px-5 py-4 sm:px-10">
+        <Logo />
+        <form action={logoutAction}><button className="btn-ghost btn-sm">Sign out</button></form>
+      </header>
+      <main className="mx-auto w-full max-w-2xl px-5 pb-16 pt-4">
+        <ol className="mb-8 flex items-center gap-2" aria-label="Progress">
+          {STEPS.map((s, i) => (
+            <li key={s} className="flex flex-1 items-center gap-2">
+              <span className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold", i < step ? "bg-palm-600 text-white" : i === step ? "bg-palm-100 text-palm-700 ring-2 ring-palm-600" : "bg-sand text-ink-mute")}>
+                {i < step ? <Check size={14} /> : i + 1}
+              </span>
+              <span className={cx("text-xs font-semibold", i === step ? "text-ink" : "text-ink-mute")}>{s}</span>
+              {i < STEPS.length - 1 && <span className={cx("h-0.5 flex-1 rounded", i < step ? "bg-palm-600" : "bg-line")} />}
+            </li>
+          ))}
+        </ol>
+
+        {step === 0 && (
+          <section className="anim-pop space-y-5">
+            <div><h1 className="text-3xl font-semibold">Welcome, {first}. Who are we cooking for?</h1><p className="mt-1.5 text-sm text-ink-soft">Portions and recipes are scaled to the size of your household.</p></div>
+            <Field label="Household name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Counter label="Adults" hint="1.0 portion each" value={adults} min={1} onChange={setAdults} />
+              <Counter label="Children" hint="0.65 portion each" value={kids} min={0} onChange={setKids} />
+            </div>
+            <p className="rounded-xl bg-palm-50 px-4 py-3 text-sm text-palm-800">Recipes will be scaled to <strong>{effectiveServings(adults, kids)} servings</strong> per meal.</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="State"><select className="input" value={state} onChange={(e) => setState(e.target.value)}>{NIGERIAN_STATES.map((s) => <option key={s}>{s}</option>)}</select></Field>
+              <Field label="City or town"><input className="input" value={city} onChange={(e) => setCity(e.target.value)} maxLength={60} /></Field>
+            </div>
+            <Field label="Phone number (optional)" hint="Vendors use this to reach you about orders."><input className="input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} placeholder="0803 000 0000" /></Field>
+          </section>
+        )}
+
+        {step === 1 && (
+          <section className="anim-pop space-y-6">
+            <div><h1 className="text-3xl font-semibold">Which cuisine is home?</h1><p className="mt-1.5 text-sm text-ink-soft">Your primary cuisine leads the timetable. The second one adds variety.</p></div>
+            <div>
+              <p className="label">Primary cuisine</p>
+              <div className="flex flex-wrap gap-2">{CUISINES.filter((c) => c !== "Popular across Nigeria").map((c) => <button key={c} type="button" onClick={() => setPrimary(c)} aria-pressed={primary === c} className={cx("chip", primary === c && "chip-on")}>{c}</button>)}</div>
+            </div>
+            {isMixed ? (
+              <div>
+                <p className="label">Pick the cuisines in your home (at least two)</p>
+                <div className="flex flex-wrap gap-2">{heritage.map((c) => <button key={c} type="button" onClick={() => toggle(mixed, setMixed, c)} aria-pressed={mixed.includes(c)} className={cx("chip", mixed.includes(c) && "chip-on")}>{c}</button>)}</div>
+              </div>
+            ) : (
+              <div>
+                <p className="label">Second cuisine</p>
+                <div className="flex flex-wrap gap-2">{CUISINES.filter((c) => c !== "Mixed Nigerian" && c !== primary).map((c) => <button key={c} type="button" onClick={() => setSecondary(c)} aria-pressed={secondary === c} className={cx("chip", secondary === c && "chip-on")}>{c}</button>)}</div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {step === 2 && (
+          <section className="anim-pop space-y-6">
+            <div><h1 className="text-3xl font-semibold">Any family favourites?</h1><p className="mt-1.5 text-sm text-ink-soft">Favourites appear more often. You can skip this and fine-tune later in your profile.</p></div>
+            <div className="flex flex-wrap gap-2">{shown.map((m) => <button key={m.name} type="button" onClick={() => toggle(favs, setFavs, m.name)} aria-pressed={favs.includes(m.name)} className={cx("chip", favs.includes(m.name) && "chip-on")}>{favs.includes(m.name) && <Check size={13} />}{m.name}</button>)}</div>
+            <label className="flex items-start gap-3 rounded-2xl border border-line bg-white p-4">
+              <input type="checkbox" checked={stock} onChange={(e) => setStock(e.target.checked)} className="mt-0.5 h-4 w-4 accent-palm-600" />
+              <span><span className="block text-sm font-semibold">Start my kitchen with common Nigerian staples</span><span className="block text-xs text-ink-mute">Rice, beans, garri, palm oil and more. Untick what you do not have later.</span></span>
+            </label>
+            {error && <p role="alert" className="rounded-xl border border-red-200 bg-danger-soft px-4 py-3 text-sm font-medium text-danger">{error}</p>}
+          </section>
+        )}
+
+        <div className="mt-9 flex items-center justify-between">
+          <button type="button" onClick={() => setStep((s) => s - 1)} disabled={step === 0 || saving} className={cx("btn-ghost", step === 0 && "invisible")}><ArrowLeft size={16} /> Back</button>
+          {step < 2 ? (
+            <button type="button" onClick={() => setStep((s) => s + 1)} disabled={!canNext} className="btn-primary px-6">Continue <ArrowRight size={16} /></button>
+          ) : (
+            <button type="button" onClick={finish} disabled={saving} className="btn-accent px-6">{saving ? <><Spinner /> Building your timetable…</> : <><Sparkles size={16} /> Create my weekly plan</>}</button>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

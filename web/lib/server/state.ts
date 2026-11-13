@@ -1,0 +1,70 @@
+import "server-only";
+import type { Db } from "../db";
+import type { AppState, Catalog, Household, InventoryItem, Order, OrderItem, SessionUser, Vendor, WeeklyPlan } from "../types";
+
+export async function loadCatalog(d: Db): Promise<Catalog> {
+  const [meals, soups, swallows, proteins, pepperSoups, drinks] = await Promise.all([
+    d.q("SELECT * FROM meals ORDER BY category, name"),
+    d.q("SELECT * FROM soups ORDER BY name"),
+    d.q("SELECT * FROM swallows ORDER BY name"),
+    d.q("SELECT * FROM proteins ORDER BY name"),
+    d.q("SELECT * FROM pepper_soups ORDER BY name"),
+    d.q("SELECT * FROM drinks ORDER BY name"),
+  ]);
+  return { meals, soups, swallows, proteins, pepperSoups, drinks } as unknown as Catalog;
+}
+
+async function withItems(d: Db, orders: Omit<Order, "items">[]): Promise<Order[]> {
+  if (!orders.length) return [];
+  const items = await d.q<OrderItem>("SELECT * FROM shopping_request_items WHERE request_id = ANY($1)", [orders.map((o) => o.id)]);
+  return orders.map((o) => ({ ...o, items: items.filter((i) => i.requestId === o.id) }));
+}
+
+/** Which vendor dashboard this user may see: their own, or (admins only) one they chose to manage. */
+export async function resolveVendor(d: Db, user: SessionUser, actingVendorId?: string | null): Promise<Vendor | null> {
+  if (actingVendorId && user.role === "admin") {
+    const v = await d.one<Vendor>("SELECT * FROM vendors WHERE id = $1", [actingVendorId]);
+    if (v) return v;
+  }
+  return d.one<Vendor>("SELECT * FROM vendors WHERE user_id = $1 ORDER BY created_at LIMIT 1", [user.id]);
+}
+
+export async function loadState(d: Db, user: SessionUser, actingVendorId?: string | null): Promise<AppState> {
+  const [household, preferences, exclusions, plan, pantry, history, notifications, orderRows, vendor] = await Promise.all([
+    d.one<Household>("SELECT * FROM households WHERE user_id = $1", [user.id]),
+    d.q("SELECT id, category, item_name, level FROM user_preferences WHERE user_id = $1", [user.id]),
+    d.q("SELECT id, item_name, reason, is_temporary_unavailable, created_at FROM meal_exclusions WHERE user_id = $1 ORDER BY created_at DESC", [user.id]),
+    d.one<WeeklyPlan>("SELECT id, title, start_date, is_active, created_at FROM weekly_plans WHERE user_id = $1 AND is_active ORDER BY created_at DESC LIMIT 1", [user.id]),
+    d.q("SELECT id, name, category, quantity, is_available, created_at FROM pantry_items WHERE user_id = $1 ORDER BY category, name", [user.id]),
+    d.q("SELECT * FROM meal_history WHERE user_id = $1 ORDER BY created_at DESC LIMIT 150", [user.id]),
+    d.q("SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 80", [user.id]),
+    d.q<Omit<Order, "items">>("SELECT * FROM shopping_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 60", [user.id]),
+    resolveVendor(d, user, actingVendorId),
+  ]);
+  const [slots, shopping, orders, inventory, vendorOrderRows] = await Promise.all([
+    plan ? d.q("SELECT * FROM meal_slots WHERE plan_id = $1 ORDER BY day_of_week", [plan.id]) : [],
+    plan ? d.q("SELECT * FROM shopping_list_items WHERE plan_id = $1 ORDER BY category, item_name", [plan.id]) : [],
+    withItems(d, orderRows),
+    vendor ? d.q<InventoryItem>("SELECT * FROM vendor_inventory WHERE vendor_id = $1 ORDER BY category, product_name", [vendor.id]) : [],
+    vendor ? d.q<Omit<Order, "items">>("SELECT * FROM shopping_requests WHERE vendor_id = $1 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id]) : [],
+  ]);
+  const vendorOrders = await withItems(d, vendorOrderRows);
+
+  let admin: AppState["admin"] = null;
+  if (user.role === "admin") {
+    const [vendors, users, stats] = await Promise.all([
+      d.q<Vendor>("SELECT * FROM vendors ORDER BY is_demo, business_name"),
+      d.q<{ id: string; email: string; name: string; role: string; createdAt: string }>("SELECT id, email, name, role, created_at FROM users ORDER BY created_at DESC LIMIT 200"),
+      d.one<{ users: number; households: number; plans: number; orders: number; vendors: number }>(
+        `SELECT (SELECT count(*)::int FROM users) AS users, (SELECT count(*)::int FROM households) AS households,
+                (SELECT count(*)::int FROM weekly_plans) AS plans, (SELECT count(*)::int FROM shopping_requests) AS orders,
+                (SELECT count(*)::int FROM vendors) AS vendors`),
+    ]);
+    admin = { vendors, users, stats: stats ?? { users: 0, households: 0, plans: 0, orders: 0, vendors: 0 } };
+  }
+
+  return {
+    user, household, plan, vendor, inventory, orders, vendorOrders, admin,
+    preferences, exclusions, slots, shopping, pantry, history, notifications,
+  } as unknown as AppState;
+}

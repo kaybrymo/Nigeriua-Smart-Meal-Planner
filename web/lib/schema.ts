@@ -1,0 +1,158 @@
+// Database schema for Neon Postgres. Idempotent: safe to run on every cold start.
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS users (
+  id text PRIMARY KEY,
+  email text NOT NULL,
+  name text NOT NULL,
+  password_hash text NOT NULL,
+  role text NOT NULL DEFAULT 'user',
+  onboarded boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_login_at timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS users_email_idx ON users (lower(email));
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id bigserial PRIMARY KEY,
+  email text NOT NULL,
+  succeeded boolean NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS login_attempts_email_idx ON login_attempts (lower(email), created_at);
+
+CREATE TABLE IF NOT EXISTS households (
+  id text PRIMARY KEY,
+  user_id text NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  adult_count int NOT NULL DEFAULT 2,
+  children_count int NOT NULL DEFAULT 2,
+  primary_cuisine text NOT NULL DEFAULT 'Yoruba',
+  secondary_cuisine text NOT NULL DEFAULT 'Popular across Nigeria',
+  state text NOT NULL DEFAULT 'Lagos',
+  city text NOT NULL DEFAULT 'Lagos',
+  phone text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS meals (
+  id text PRIMARY KEY, name text NOT NULL UNIQUE, category text NOT NULL, description text NOT NULL DEFAULT '',
+  meal_periods text NOT NULL DEFAULT 'LUNCH,DINNER', associated_cuisines text NOT NULL DEFAULT 'Popular across Nigeria',
+  default_soup text, default_swallow text, default_protein text, ingredients text NOT NULL DEFAULT '',
+  is_active boolean NOT NULL DEFAULT true
+);
+CREATE TABLE IF NOT EXISTS soups (
+  id text PRIMARY KEY, name text NOT NULL UNIQUE, region_cuisine text NOT NULL DEFAULT '', description text NOT NULL DEFAULT '',
+  ingredients text NOT NULL DEFAULT '', is_active boolean NOT NULL DEFAULT true
+);
+CREATE TABLE IF NOT EXISTS swallows (
+  id text PRIMARY KEY, name text NOT NULL UNIQUE, base_ingredient text NOT NULL DEFAULT '', compatible_soups text NOT NULL DEFAULT '',
+  is_active boolean NOT NULL DEFAULT true
+);
+CREATE TABLE IF NOT EXISTS proteins (
+  id text PRIMARY KEY, name text NOT NULL UNIQUE, category text NOT NULL DEFAULT '', is_active boolean NOT NULL DEFAULT true
+);
+CREATE TABLE IF NOT EXISTS pepper_soups (
+  id text PRIMARY KEY, name text NOT NULL UNIQUE, protein_base text NOT NULL DEFAULT '', suitable_pairings text NOT NULL DEFAULT '',
+  is_active boolean NOT NULL DEFAULT true
+);
+CREATE TABLE IF NOT EXISTS drinks (
+  id text PRIMARY KEY, name text NOT NULL UNIQUE, type text NOT NULL DEFAULT '', ingredients text NOT NULL DEFAULT '',
+  is_traditional boolean NOT NULL DEFAULT true, region_cuisine text NOT NULL DEFAULT '', is_active boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE IF NOT EXISTS user_preferences (
+  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  category text NOT NULL, item_name text NOT NULL, level text NOT NULL,
+  UNIQUE (user_id, category, item_name)
+);
+CREATE TABLE IF NOT EXISTS meal_exclusions (
+  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item_name text NOT NULL, reason text NOT NULL DEFAULT 'User preference',
+  is_temporary_unavailable boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS meal_exclusions_user_idx ON meal_exclusions (user_id);
+
+CREATE TABLE IF NOT EXISTS weekly_plans (
+  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title text NOT NULL, start_date text NOT NULL, is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS weekly_plans_user_idx ON weekly_plans (user_id, is_active);
+CREATE TABLE IF NOT EXISTS meal_slots (
+  id text PRIMARY KEY, plan_id text NOT NULL REFERENCES weekly_plans(id) ON DELETE CASCADE,
+  day_of_week int NOT NULL, meal_period text NOT NULL, meal_name text NOT NULL,
+  protein_name text, soup_name text, swallow_name text, drink_name text,
+  is_locked boolean NOT NULL DEFAULT false, is_completed boolean NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS meal_slots_plan_idx ON meal_slots (plan_id);
+CREATE TABLE IF NOT EXISTS meal_history (
+  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date text NOT NULL, day_name text NOT NULL, meal_period text NOT NULL, meal_name text NOT NULL,
+  protein_name text, soup_name text, swallow_name text, drink_name text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS meal_history_user_idx ON meal_history (user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS shopping_list_items (
+  id text PRIMARY KEY, plan_id text NOT NULL REFERENCES weekly_plans(id) ON DELETE CASCADE,
+  category text NOT NULL, item_name text NOT NULL, quantity text NOT NULL,
+  is_purchased boolean NOT NULL DEFAULT false, is_custom boolean NOT NULL DEFAULT false,
+  price double precision NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS shopping_list_plan_idx ON shopping_list_items (plan_id);
+CREATE TABLE IF NOT EXISTS pantry_items (
+  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL, category text NOT NULL, quantity text NOT NULL DEFAULT 'In Stock',
+  is_available boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pantry_items_user_idx ON pantry_items (user_id);
+
+CREATE TABLE IF NOT EXISTS vendors (
+  id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE SET NULL,
+  business_name text NOT NULL, contact_name text NOT NULL, phone text NOT NULL, email text NOT NULL DEFAULT '',
+  address text NOT NULL, market_hub text NOT NULL DEFAULT '', city text NOT NULL DEFAULT 'Lagos', state text NOT NULL DEFAULT 'Lagos',
+  pickup_available boolean NOT NULL DEFAULT true, dispatch_available boolean NOT NULL DEFAULT true,
+  description text NOT NULL DEFAULT '', specialties text NOT NULL DEFAULT '',
+  is_verified boolean NOT NULL DEFAULT false, status text NOT NULL DEFAULT 'ACTIVE', is_demo boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS vendors_user_idx ON vendors (user_id);
+CREATE TABLE IF NOT EXISTS vendor_inventory (
+  id text PRIMARY KEY, vendor_id text NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  product_name text NOT NULL, category text NOT NULL, unit text NOT NULL DEFAULT 'kg',
+  price double precision NOT NULL, stock_quantity int NOT NULL DEFAULT 50, minimum_order_quantity int NOT NULL DEFAULT 1,
+  available boolean NOT NULL DEFAULT true, description text NOT NULL DEFAULT '', is_demo boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS vendor_inventory_vendor_idx ON vendor_inventory (vendor_id);
+CREATE TABLE IF NOT EXISTS shopping_requests (
+  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  household_name text NOT NULL, vendor_id text NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  vendor_business_name text NOT NULL, total_estimated_amount double precision NOT NULL DEFAULT 0,
+  fulfillment_type text NOT NULL DEFAULT 'PICKUP', delivery_address text NOT NULL DEFAULT '',
+  customer_phone text NOT NULL DEFAULT '', notes text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'PENDING_VENDOR_ACCEPTANCE', rejection_reason text,
+  vendor_phone text NOT NULL DEFAULT '', pickup_location text NOT NULL DEFAULT '',
+  dispatch_name text NOT NULL DEFAULT '', dispatch_phone text NOT NULL DEFAULT '', dispatch_reference text NOT NULL DEFAULT '',
+  final_total double precision NOT NULL DEFAULT 0, is_demo boolean NOT NULL DEFAULT false,
+  hidden_by_vendor boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  accepted_at timestamptz, ready_at timestamptz, completed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS shopping_requests_user_idx ON shopping_requests (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS shopping_requests_vendor_idx ON shopping_requests (vendor_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS shopping_request_items (
+  id text PRIMARY KEY, request_id text NOT NULL REFERENCES shopping_requests(id) ON DELETE CASCADE,
+  product_name text NOT NULL, category text NOT NULL, quantity_requested text NOT NULL,
+  unit_price_at_request double precision NOT NULL, total_price double precision NOT NULL,
+  is_available_at_vendor boolean NOT NULL DEFAULT true
+);
+CREATE INDEX IF NOT EXISTS shopping_request_items_req_idx ON shopping_request_items (request_id);
+CREATE TABLE IF NOT EXISTS notifications (
+  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type text NOT NULL DEFAULT 'ORDER_STATUS', title text NOT NULL, message text NOT NULL,
+  related_order_id text, vendor_name text, vendor_phone text, pickup_location text,
+  dispatch_name text, dispatch_phone text, dispatch_reference text, order_status text,
+  is_read boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, created_at DESC);
+`;

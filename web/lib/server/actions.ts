@@ -1,0 +1,577 @@
+import "server-only";
+import { insertMany, newId, tx, type Db } from "../db";
+import { hashPassword, passwordProblem, verifyPassword } from "../auth";
+import { DEFAULT_PANTRY_ITEMS } from "../data/seed";
+import { alternativeDrink, findAlternativeMeal, generateWeekPlan, type NewSlot, type PlanInput } from "../engine/recommendation";
+import { buildShoppingList, categorizeIngredient, estimateDefaultNigerianPrice, matchVendors, naira } from "../engine/shopping";
+import { seedDemoVendors } from "../seed";
+import { DAY_NAMES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type SessionUser, type ShoppingItem, type Vendor } from "../types";
+import { loadCatalog, resolveVendor } from "./state";
+
+export class ActionError extends Error {}
+const fail = (msg: string): never => { throw new ActionError(msg); };
+
+type P = Record<string, unknown>;
+type Ctx = { d: Db; user: SessionUser; actingVendorId: string | null };
+type Handler = (c: Ctx, p: P) => Promise<unknown>;
+
+// ---------- input helpers ----------
+const str = (p: P, k: string, max = 300): string => {
+  const v = p[k];
+  if (typeof v !== "string") return fail(`Missing ${k}.`);
+  const t = v.trim();
+  if (!t) return fail(`Please fill in ${k}.`);
+  if (t.length > max) return fail(`${k} is too long.`);
+  return t;
+};
+const optStr = (p: P, k: string, max = 500): string => (typeof p[k] === "string" ? (p[k] as string).trim().slice(0, max) : "");
+const int = (p: P, k: string, min: number, max: number): number => {
+  const n = Number(p[k]);
+  if (!Number.isInteger(n) || n < min || n > max) return fail(`${k} must be between ${min} and ${max}.`);
+  return n;
+};
+const num = (p: P, k: string, min: number, max: number): number => {
+  const n = Number(p[k]);
+  if (!Number.isFinite(n) || n < min || n > max) return fail(`${k} must be between ${min} and ${max}.`);
+  return n;
+};
+const bool = (p: P, k: string, dflt = false): boolean => (typeof p[k] === "boolean" ? (p[k] as boolean) : dflt);
+const oneOf = <T extends string>(p: P, k: string, allowed: readonly T[]): T => {
+  const v = p[k];
+  if (typeof v !== "string" || !allowed.includes(v as T)) return fail(`Invalid ${k}.`);
+  return v as T;
+};
+const requireAdmin = (c: Ctx) => { if (c.user.role !== "admin") fail("Administrator access is required."); };
+
+// ---------- shared plan helpers ----------
+async function household(c: Ctx): Promise<Household> {
+  const h = await c.d.one<Household>("SELECT * FROM households WHERE user_id = $1", [c.user.id]);
+  return h ?? fail("Set up your household profile first.");
+}
+
+async function activePlanId(c: Ctx): Promise<string> {
+  const p = await c.d.one<{ id: string }>("SELECT id FROM weekly_plans WHERE user_id = $1 AND is_active ORDER BY created_at DESC LIMIT 1", [c.user.id]);
+  if (p) return p.id;
+  return createPlan(c);
+}
+
+async function planInput(c: Ctx, h: Household, existing: MealSlot[] = []): Promise<PlanInput> {
+  const { d, user } = c;
+  const [cat, preferences, exclusions, recentHistory, pantry] = await Promise.all([
+    loadCatalog(d),
+    d.q("SELECT id, category, item_name, level FROM user_preferences WHERE user_id = $1", [user.id]),
+    d.q("SELECT id, item_name, reason, is_temporary_unavailable, created_at FROM meal_exclusions WHERE user_id = $1", [user.id]),
+    d.q("SELECT * FROM meal_history WHERE user_id = $1 ORDER BY created_at DESC LIMIT 14", [user.id]),
+    d.q("SELECT id, name, category, quantity, is_available, created_at FROM pantry_items WHERE user_id = $1", [user.id]),
+  ]);
+  return { household: h, meals: cat.meals, drinks: cat.drinks, proteins: cat.proteins, soups: cat.soups, swallows: cat.swallows, preferences, exclusions, recentHistory, pantry, existingSlots: existing } as unknown as PlanInput;
+}
+
+const SLOT_COLS = ["id", "plan_id", "day_of_week", "meal_period", "meal_name", "protein_name", "soup_name", "swallow_name", "drink_name", "is_locked", "is_completed"];
+const slotRow = (planId: string, s: NewSlot) => [newId(), planId, s.dayOfWeek, s.mealPeriod, s.mealName, s.proteinName, s.soupName, s.swallowName, s.drinkName, s.isLocked, s.isCompleted];
+
+async function rebuildShopping(c: Ctx, planId: string, input?: PlanInput): Promise<void> {
+  const { d } = c;
+  const [slots, existing, meals] = await Promise.all([
+    d.q<MealSlot>("SELECT * FROM meal_slots WHERE plan_id = $1", [planId]),
+    d.q<ShoppingItem>("SELECT * FROM shopping_list_items WHERE plan_id = $1", [planId]),
+    input ? Promise.resolve(input.meals) : loadCatalog(d).then((x) => x.meals),
+  ]);
+  const items = buildShoppingList(slots, meals, existing);
+  await d.run("DELETE FROM shopping_list_items WHERE plan_id = $1", [planId]);
+  await insertMany(d, "shopping_list_items", ["id", "plan_id", "category", "item_name", "quantity", "is_purchased", "is_custom", "price"],
+    items.map((i) => [newId(), planId, i.category, i.itemName, i.quantity, i.isPurchased, i.isCustom, i.price]));
+}
+
+function mondayOf(date = new Date()): string {
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+async function createPlan(c: Ctx): Promise<string> {
+  const h = await household(c);
+  const input = await planInput(c, h);
+  const count = await c.d.one<{ n: number }>("SELECT count(*)::int AS n FROM weekly_plans WHERE user_id = $1", [c.user.id]);
+  await c.d.run("UPDATE weekly_plans SET is_active = false WHERE user_id = $1", [c.user.id]);
+  const planId = newId();
+  await c.d.run("INSERT INTO weekly_plans (id, user_id, title, start_date) VALUES ($1,$2,$3,$4)", [planId, c.user.id, `Weekly Timetable (Week ${(count?.n ?? 0) + 1})`, mondayOf()]);
+  await insertMany(c.d, "meal_slots", SLOT_COLS, generateWeekPlan(input).map((s) => slotRow(planId, s)));
+  await rebuildShopping(c, planId, input);
+  return planId;
+}
+
+async function regenerate(c: Ctx, days?: number[]): Promise<void> {
+  const planId = await activePlanId(c);
+  const h = await household(c);
+  const existing = await c.d.q<MealSlot>("SELECT * FROM meal_slots WHERE plan_id = $1", [planId]);
+  const input = await planInput(c, h, existing);
+  const target = days ?? [0, 1, 2, 3, 4, 5, 6];
+  const fresh = generateWeekPlan(input, target);
+  await c.d.run("DELETE FROM meal_slots WHERE plan_id = $1 AND day_of_week = ANY($2)", [planId, target]);
+  await insertMany(c.d, "meal_slots", SLOT_COLS, fresh.map((s) => slotRow(planId, s)));
+  await rebuildShopping(c, planId, input);
+}
+
+async function ownSlot(c: Ctx, p: P): Promise<MealSlot> {
+  const slot = await c.d.one<MealSlot>(
+    "SELECT s.* FROM meal_slots s JOIN weekly_plans w ON w.id = s.plan_id WHERE s.id = $1 AND w.user_id = $2", [str(p, "slotId"), c.user.id]);
+  return slot ?? fail("That meal is no longer on your plan.");
+}
+
+async function swapMeal(c: Ctx, slot: MealSlot): Promise<void> {
+  const h = await household(c);
+  const siblings = await c.d.q<MealSlot>("SELECT * FROM meal_slots WHERE plan_id = $1", [slot.planId]);
+  const input = await planInput(c, h, siblings);
+  if (slot.mealPeriod === "DRINK") {
+    const drink = alternativeDrink(slot.drinkName ?? slot.mealName, input.drinks, input);
+    await c.d.run("UPDATE meal_slots SET meal_name = $2, drink_name = $2, is_completed = false WHERE id = $1", [slot.id, drink]);
+  } else {
+    const taken = siblings.filter((s) => s.id !== slot.id).map((s) => s.mealName);
+    const alt = findAlternativeMeal(slot.mealName, slot.mealPeriod, input, taken) ?? findAlternativeMeal(slot.mealName, slot.mealPeriod, input);
+    if (!alt) fail("No alternative meal is available. Try relaxing your exclusions.");
+    await c.d.run("UPDATE meal_slots SET meal_name=$2, protein_name=$3, soup_name=$4, swallow_name=$5, is_completed=false WHERE id=$1",
+      [slot.id, alt!.meal.name, alt!.selectedProtein, alt!.selectedSoup, alt!.selectedSwallow]);
+  }
+  await rebuildShopping(c, slot.planId, input);
+}
+
+// ---------- vendor / order helpers ----------
+async function myVendor(c: Ctx): Promise<Vendor> {
+  const v = await resolveVendor(c.d, c.user, c.actingVendorId);
+  return v ?? fail("Register your vendor business first.");
+}
+
+type NoteExtra = Partial<{ relatedOrderId: string; vendorName: string; vendorPhone: string; pickupLocation: string; dispatchName: string; dispatchPhone: string; dispatchReference: string; orderStatus: string; type: string }>;
+async function notify(d: Db, userId: string, title: string, message: string, x: NoteExtra = {}): Promise<void> {
+  await d.run(
+    `INSERT INTO notifications (id, user_id, type, title, message, related_order_id, vendor_name, vendor_phone, pickup_location, dispatch_name, dispatch_phone, dispatch_reference, order_status)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+    [newId(), userId, x.type ?? "ORDER_STATUS", title, message, x.relatedOrderId ?? null, x.vendorName ?? null, x.vendorPhone ?? null, x.pickupLocation ?? null, x.dispatchName ?? null, x.dispatchPhone ?? null, x.dispatchReference ?? null, x.orderStatus ?? null]);
+}
+
+const shortId = (id: string) => id.slice(-6).toUpperCase();
+const ORDER_STATUSES = ["PENDING_VENDOR_ACCEPTANCE", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "READY_FOR_DISPATCH", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED", "REJECTED", "CANCELLED"] as const;
+const CLOSED = ["DELIVERED", "COMPLETED", "REJECTED", "CANCELLED"];
+
+async function loadMatches(c: Ctx, stateFilter?: string) {
+  const planId = await activePlanId(c);
+  const h = await household(c);
+  const [list, vendors, inventory] = await Promise.all([
+    c.d.q<ShoppingItem>("SELECT * FROM shopping_list_items WHERE plan_id = $1 AND NOT is_purchased", [planId]),
+    c.d.q<Vendor>("SELECT * FROM vendors WHERE status = 'ACTIVE'"),
+    c.d.q<InventoryItem>("SELECT * FROM vendor_inventory WHERE available AND stock_quantity > 0"),
+  ]);
+  return { h, matches: matchVendors(list, vendors, inventory, stateFilter ?? h.state, h.city) };
+}
+
+const CATALOG = {
+  meal: { table: "meals", cols: ["name", "category", "description", "meal_periods", "associated_cuisines", "default_soup", "default_swallow", "default_protein", "ingredients"], nullable: ["default_soup", "default_swallow", "default_protein"] },
+  soup: { table: "soups", cols: ["name", "region_cuisine", "description", "ingredients"], nullable: [] },
+  swallow: { table: "swallows", cols: ["name", "base_ingredient", "compatible_soups"], nullable: [] },
+  protein: { table: "proteins", cols: ["name", "category"], nullable: [] },
+  drink: { table: "drinks", cols: ["name", "type", "ingredients", "region_cuisine"], nullable: [] },
+  pepperSoup: { table: "pepper_soups", cols: ["name", "protein_base", "suitable_pairings"], nullable: [] },
+} as const;
+const camel = (k: string) => k.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
+
+const HOUSEHOLD_FIELDS = (p: P) => ({
+  name: str(p, "name", 80),
+  adultCount: int(p, "adultCount", 1, 30),
+  childrenCount: int(p, "childrenCount", 0, 30),
+  primaryCuisine: str(p, "primaryCuisine", 60),
+  secondaryCuisine: str(p, "secondaryCuisine", 200),
+  state: str(p, "state", 60),
+  city: str(p, "city", 60),
+  phone: optStr(p, "phone", 30),
+});
+
+// ---------- handlers ----------
+export const handlers: Record<string, Handler> = {
+  // Household & onboarding
+  async completeOnboarding(c, p) {
+    const f = HOUSEHOLD_FIELDS(p);
+    const existing = await c.d.one<{ id: string }>("SELECT id FROM households WHERE user_id = $1", [c.user.id]);
+    if (existing) {
+      await c.d.run("UPDATE households SET name=$2, adult_count=$3, children_count=$4, primary_cuisine=$5, secondary_cuisine=$6, state=$7, city=$8, phone=$9 WHERE user_id=$1",
+        [c.user.id, f.name, f.adultCount, f.childrenCount, f.primaryCuisine, f.secondaryCuisine, f.state, f.city, f.phone]);
+    } else {
+      await c.d.run("INSERT INTO households (id, user_id, name, adult_count, children_count, primary_cuisine, secondary_cuisine, state, city, phone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+        [newId(), c.user.id, f.name, f.adultCount, f.childrenCount, f.primaryCuisine, f.secondaryCuisine, f.state, f.city, f.phone]);
+    }
+    const favourites = Array.isArray(p.favourites) ? (p.favourites as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 40) : [];
+    const avoid = Array.isArray(p.avoid) ? (p.avoid as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 40) : [];
+    await insertMany(c.d, "user_preferences", ["id", "user_id", "category", "item_name", "level"], [
+      ...favourites.map((n) => [newId(), c.user.id, "MEAL", n.slice(0, 120), "FAVOURITE"]),
+      ...avoid.map((n) => [newId(), c.user.id, "MEAL", n.slice(0, 120), "NEVER"]),
+    ]);
+    const pantryCount = await c.d.one<{ n: number }>("SELECT count(*)::int AS n FROM pantry_items WHERE user_id = $1", [c.user.id]);
+    if (bool(p, "stockPantry", true) && !pantryCount?.n) {
+      await insertMany(c.d, "pantry_items", ["id", "user_id", "name", "category", "quantity"],
+        (DEFAULT_PANTRY_ITEMS as { name: string; category: string; quantity?: string }[]).map((i) => [newId(), c.user.id, i.name, i.category, i.quantity ?? "In Stock"]));
+    }
+    await c.d.run("UPDATE users SET onboarded = true WHERE id = $1", [c.user.id]);
+    await createPlan(c);
+    await notify(c.d, c.user.id, "Welcome to your meal planner", `Your first weekly timetable for the ${f.name} household is ready.`, { type: "SYSTEM" });
+  },
+  async updateHousehold(c, p) {
+    const f = HOUSEHOLD_FIELDS(p);
+    const n = await c.d.run("UPDATE households SET name=$2, adult_count=$3, children_count=$4, primary_cuisine=$5, secondary_cuisine=$6, state=$7, city=$8, phone=$9 WHERE user_id=$1",
+      [c.user.id, f.name, f.adultCount, f.childrenCount, f.primaryCuisine, f.secondaryCuisine, f.state, f.city, f.phone]);
+    if (!n) fail("Set up your household profile first.");
+  },
+  async setPreference(c, p) {
+    const category = oneOf(p, "category", ["MEAL", "PROTEIN", "SOUP", "SWALLOW", "DRINK"]);
+    const itemName = str(p, "itemName", 120);
+    if (p.level == null || p.level === "") {
+      await c.d.run("DELETE FROM user_preferences WHERE user_id=$1 AND category=$2 AND item_name=$3", [c.user.id, category, itemName]);
+      return;
+    }
+    const level = oneOf(p, "level", ["FAVOURITE", "PREFERRED", "SOMETIMES", "AVOID", "NEVER"]);
+    await c.d.run(
+      "INSERT INTO user_preferences (id, user_id, category, item_name, level) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id, category, item_name) DO UPDATE SET level = EXCLUDED.level",
+      [newId(), c.user.id, category, itemName, level]);
+  },
+  async removeExclusion(c, p) {
+    await c.d.run("DELETE FROM meal_exclusions WHERE id = $1 AND user_id = $2", [str(p, "id"), c.user.id]);
+  },
+  async updateProfile(c, p) {
+    await c.d.run("UPDATE users SET name = $2 WHERE id = $1", [c.user.id, str(p, "name", 80)]);
+  },
+  async changePassword(c, p) {
+    const current = typeof p.current === "string" ? p.current : "";
+    const next = typeof p.next === "string" ? p.next : "";
+    const problem = passwordProblem(next);
+    if (problem) fail(problem);
+    const row = await c.d.one<{ passwordHash: string }>("SELECT password_hash FROM users WHERE id = $1", [c.user.id]);
+    if (!row || !(await verifyPassword(current, row.passwordHash))) fail("Your current password is incorrect.");
+    await c.d.run("UPDATE users SET password_hash = $2 WHERE id = $1", [c.user.id, await hashPassword(next)]);
+  },
+
+  // Weekly plan
+  async regenerateWeek(c) { await regenerate(c); },
+  async newWeek(c) { await createPlan(c); },
+  async regenerateDay(c, p) { await regenerate(c, [int(p, "day", 0, 6)]); },
+  async changeMeal(c, p) { await swapMeal(c, await ownSlot(c, p)); },
+  async assignMeal(c, p) {
+    const planId = await activePlanId(c);
+    const day = int(p, "day", 0, 6);
+    const period = oneOf(p, "period", ["BREAKFAST", "LUNCH", "DINNER"]);
+    const mealName = str(p, "mealName", 160);
+    await c.d.run("DELETE FROM meal_slots WHERE plan_id=$1 AND day_of_week=$2 AND meal_period=$3", [planId, day, period]);
+    await insertMany(c.d, "meal_slots", SLOT_COLS, [slotRow(planId, {
+      dayOfWeek: day, mealPeriod: period, mealName, proteinName: optStr(p, "proteinName", 120) || null, soupName: optStr(p, "soupName", 120) || null,
+      swallowName: optStr(p, "swallowName", 120) || null, drinkName: null, isLocked: true, isCompleted: false,
+    })]);
+    const drink = optStr(p, "drinkName", 120);
+    if (drink) await c.d.run("UPDATE meal_slots SET meal_name=$3, drink_name=$3 WHERE plan_id=$1 AND day_of_week=$2 AND meal_period='DRINK'", [planId, day, drink]);
+    await rebuildShopping(c, planId);
+  },
+  async toggleLock(c, p) {
+    const s = await ownSlot(c, p);
+    await c.d.run("UPDATE meal_slots SET is_locked = NOT is_locked WHERE id = $1", [s.id]);
+  },
+  async markUnavailable(c, p) {
+    const s = await ownSlot(c, p);
+    await c.d.run("INSERT INTO meal_exclusions (id, user_id, item_name, reason, is_temporary_unavailable) VALUES ($1,$2,$3,$4,true)", [newId(), c.user.id, s.mealName, "Marked unavailable by user"]);
+    await swapMeal(c, s);
+  },
+  async excludeForever(c, p) {
+    const s = await ownSlot(c, p);
+    await c.d.run("INSERT INTO meal_exclusions (id, user_id, item_name, reason, is_temporary_unavailable) VALUES ($1,$2,$3,$4,false)", [newId(), c.user.id, s.mealName, "Excluded by user (Don't suggest again)"]);
+    await swapMeal(c, s);
+  },
+  async toggleCompleted(c, p) {
+    const s = await ownSlot(c, p);
+    const done = !s.isCompleted;
+    await c.d.run("UPDATE meal_slots SET is_completed = $2 WHERE id = $1", [s.id, done]);
+    if (done) {
+      const date = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+      await c.d.run("INSERT INTO meal_history (id, user_id, date, day_name, meal_period, meal_name, protein_name, soup_name, swallow_name, drink_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+        [newId(), c.user.id, date, DAY_NAMES[s.dayOfWeek] ?? "Today", s.mealPeriod, s.mealName, s.proteinName, s.soupName, s.swallowName, s.drinkName]);
+    }
+  },
+  async clearHistory(c) { await c.d.run("DELETE FROM meal_history WHERE user_id = $1", [c.user.id]); },
+
+  // Shopping list
+  async toggleShoppingItem(c, p) {
+    await c.d.run("UPDATE shopping_list_items i SET is_purchased = NOT is_purchased FROM weekly_plans w WHERE w.id = i.plan_id AND w.user_id = $2 AND i.id = $1", [str(p, "id"), c.user.id]);
+  },
+  async addShoppingItem(c, p) {
+    const planId = await activePlanId(c);
+    const name = str(p, "name", 120);
+    const price = p.price == null || p.price === "" ? estimateDefaultNigerianPrice(name) : num(p, "price", 0, 100_000_000);
+    await c.d.run("INSERT INTO shopping_list_items (id, plan_id, category, item_name, quantity, is_custom, price) VALUES ($1,$2,$3,$4,$5,true,$6)",
+      [newId(), planId, optStr(p, "category", 80) || categorizeIngredient(name), name, optStr(p, "quantity", 60) || "1 portion", price]);
+  },
+  async deleteShoppingItem(c, p) {
+    await c.d.run("DELETE FROM shopping_list_items i USING weekly_plans w WHERE w.id = i.plan_id AND w.user_id = $2 AND i.id = $1", [str(p, "id"), c.user.id]);
+  },
+  async setShoppingPrice(c, p) {
+    await c.d.run("UPDATE shopping_list_items i SET price = $3 FROM weekly_plans w WHERE w.id = i.plan_id AND w.user_id = $2 AND i.id = $1", [str(p, "id"), c.user.id, num(p, "price", 0, 100_000_000)]);
+  },
+  async addMissingToShopping(c, p) {
+    const planId = await activePlanId(c);
+    const missing = Array.isArray(p.missing) ? (p.missing as unknown[]).filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 40) : [];
+    const dish = optStr(p, "dishName", 120);
+    const existing = new Set((await c.d.q<{ itemName: string }>("SELECT item_name FROM shopping_list_items WHERE plan_id = $1", [planId])).map((r) => r.itemName.toLowerCase()));
+    await insertMany(c.d, "shopping_list_items", ["id", "plan_id", "category", "item_name", "quantity", "is_custom", "price"],
+      missing.filter((m) => !existing.has(m.trim().toLowerCase())).map((m) => [newId(), planId, categorizeIngredient(m), m.trim().slice(0, 120), dish ? `For ${dish}` : "1 portion", true, estimateDefaultNigerianPrice(m)]));
+  },
+
+  // Pantry
+  async addPantryItem(c, p) {
+    await c.d.run("INSERT INTO pantry_items (id, user_id, name, category, quantity) VALUES ($1,$2,$3,$4,$5)", [newId(), c.user.id, str(p, "name", 120), str(p, "category", 80), optStr(p, "quantity", 60) || "In Stock"]);
+  },
+  async togglePantryItem(c, p) {
+    await c.d.run("UPDATE pantry_items SET is_available = NOT is_available WHERE id = $1 AND user_id = $2", [str(p, "id"), c.user.id]);
+  },
+  async updatePantryItem(c, p) {
+    await c.d.run("UPDATE pantry_items SET name=$3, category=$4, quantity=$5 WHERE id=$1 AND user_id=$2", [str(p, "id"), c.user.id, str(p, "name", 120), str(p, "category", 80), optStr(p, "quantity", 60) || "In Stock"]);
+  },
+  async deletePantryItem(c, p) {
+    await c.d.run("DELETE FROM pantry_items WHERE id = $1 AND user_id = $2", [str(p, "id"), c.user.id]);
+  },
+  async addPantryStaples(c, p) {
+    const names = Array.isArray(p.names) ? (p.names as unknown[]).filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 60) : [];
+    const category = str(p, "category", 80);
+    const have = new Set((await c.d.q<{ name: string }>("SELECT name FROM pantry_items WHERE user_id = $1", [c.user.id])).map((r) => r.name.toLowerCase()));
+    await insertMany(c.d, "pantry_items", ["id", "user_id", "name", "category", "quantity"],
+      names.filter((n) => !have.has(n.trim().toLowerCase())).map((n) => [newId(), c.user.id, n.trim().slice(0, 120), category, "In Stock"]));
+  },
+  async resetPantry(c) {
+    await c.d.run("DELETE FROM pantry_items WHERE user_id = $1", [c.user.id]);
+    await insertMany(c.d, "pantry_items", ["id", "user_id", "name", "category", "quantity"],
+      (DEFAULT_PANTRY_ITEMS as { name: string; category: string; quantity?: string }[]).map((i) => [newId(), c.user.id, i.name, i.category, i.quantity ?? "In Stock"]));
+  },
+  async clearPantry(c) { await c.d.run("DELETE FROM pantry_items WHERE user_id = $1", [c.user.id]); },
+
+  // Marketplace & orders (shopper side)
+  async matchVendors(c, p) {
+    const { matches } = await loadMatches(c, optStr(p, "state", 60) || undefined);
+    return matches;
+  },
+  async submitOrder(c, p) {
+    const vendorId = str(p, "vendorId", 80);
+    const fulfillment = oneOf(p, "fulfillmentType", ["PICKUP", "DISPATCH"]);
+    const address = optStr(p, "deliveryAddress", 300);
+    const phone = str(p, "customerPhone", 30);
+    if (fulfillment === "DISPATCH" && !address) fail("Enter a delivery address for dispatch orders.");
+    const { h, matches } = await loadMatches(c, "All");
+    const match = matches.find((m) => m.vendor.id === vendorId);
+    if (!match || !match.matchedItems.length) fail("This vendor has none of your outstanding items in stock right now.");
+    const { vendor, matchedItems } = match!;
+    if (fulfillment === "DISPATCH" && !vendor.dispatchAvailable) fail("This vendor does not offer dispatch. Choose pickup.");
+    if (fulfillment === "PICKUP" && !vendor.pickupAvailable) fail("This vendor does not offer pickup. Choose dispatch.");
+    const total = matchedItems.reduce((s, m) => s + m.calculatedPrice, 0);
+    const id = newId();
+    const cityCode = vendor.city.length >= 3 ? vendor.city.slice(0, 3).toUpperCase() : "NGR";
+    const dispatchRef = fulfillment === "DISPATCH" ? `DSP-${cityCode}-${10000 + Math.floor(Math.random() * 90000)}` : "";
+    const pickup = `${vendor.address}, ${vendor.city}`;
+    await c.d.run(
+      `INSERT INTO shopping_requests (id, user_id, household_name, vendor_id, vendor_business_name, total_estimated_amount, fulfillment_type, delivery_address, customer_phone, notes, vendor_phone, pickup_location, dispatch_reference, final_total, is_demo)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$6,$14)`,
+      [id, c.user.id, h.name, vendor.id, vendor.businessName, total, fulfillment, address, phone, optStr(p, "notes", 500), vendor.phone, pickup, dispatchRef, vendor.isDemo]);
+    await insertMany(c.d, "shopping_request_items", ["id", "request_id", "product_name", "category", "quantity_requested", "unit_price_at_request", "total_price"],
+      matchedItems.map((m) => [newId(), id, m.shoppingItem.itemName, m.shoppingItem.category, m.shoppingItem.quantity, m.inventoryItem.price, m.calculatedPrice]));
+    await notify(c.d, c.user.id, "Shopping Request Sent", `Your shopping list was submitted to ${vendor.businessName} (Order #ORD-${shortId(id)}). Total: ${naira(total)}.`,
+      { relatedOrderId: id, vendorName: vendor.businessName, vendorPhone: vendor.phone, pickupLocation: pickup, orderStatus: "PENDING_VENDOR_ACCEPTANCE" });
+    if (vendor.userId && vendor.userId !== c.user.id) {
+      await notify(c.d, vendor.userId, "New order received", `${h.name} placed Order #ORD-${shortId(id)} worth ${naira(total)}. Open your vendor dashboard to accept it.`,
+        { type: "REQUEST", relatedOrderId: id, orderStatus: "PENDING_VENDOR_ACCEPTANCE" });
+    }
+    return { orderId: id };
+  },
+  async cancelOrder(c, p) {
+    const n = await c.d.run("UPDATE shopping_requests SET status='CANCELLED', updated_at=now() WHERE id=$1 AND user_id=$2 AND status='PENDING_VENDOR_ACCEPTANCE'", [str(p, "id"), c.user.id]);
+    if (!n) fail("This order can no longer be cancelled because the vendor has already responded.");
+  },
+  async deleteOrder(c, p) {
+    const n = await c.d.run("DELETE FROM shopping_requests WHERE id=$1 AND user_id=$2 AND status = ANY($3)", [str(p, "id"), c.user.id, CLOSED]);
+    if (!n) fail("Only finished orders can be removed.");
+  },
+  async revalidateOrder(c, p) {
+    const order = await c.d.one<Order>("SELECT * FROM shopping_requests WHERE id=$1 AND user_id=$2", [str(p, "id"), c.user.id]);
+    if (!order) return fail("Order not found.");
+    const [items, live] = await Promise.all([
+      c.d.q<OrderItem>("SELECT * FROM shopping_request_items WHERE request_id = $1", [order.id]),
+      c.d.q<InventoryItem>("SELECT * FROM vendor_inventory WHERE vendor_id = $1", [order.vendorId]),
+    ]);
+    const changes: string[] = [];
+    for (const item of items) {
+      const cur = live.find((l) => { const a = l.productName.toLowerCase(), b = item.productName.toLowerCase(); return a === b || b.includes(a) || a.includes(b); });
+      if (!cur || !cur.available || cur.stockQuantity <= 0) changes.push(`${item.productName} is now OUT OF STOCK`);
+      else if (cur.price !== item.unitPriceAtRequest) changes.push(`${item.productName} price changed from ${naira(item.unitPriceAtRequest)} to ${naira(cur.price)}`);
+    }
+    return { changes };
+  },
+
+  // Notifications
+  async markNotificationRead(c, p) { await c.d.run("UPDATE notifications SET is_read = true WHERE id=$1 AND user_id=$2", [str(p, "id"), c.user.id]); },
+  async markAllNotificationsRead(c) { await c.d.run("UPDATE notifications SET is_read = true WHERE user_id = $1", [c.user.id]); },
+  async clearNotifications(c) { await c.d.run("DELETE FROM notifications WHERE user_id = $1 AND is_read", [c.user.id]); },
+
+  // Vendor side
+  async registerVendor(c, p) {
+    const existing = await c.d.one("SELECT id FROM vendors WHERE user_id = $1", [c.user.id]);
+    if (existing) fail("You already have a vendor business on this account.");
+    await c.d.run(
+      `INSERT INTO vendors (id, user_id, business_name, contact_name, phone, email, address, market_hub, city, state, pickup_available, dispatch_available, description, specialties, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'ACTIVE')`,
+      [`VENDOR-${newId().slice(0, 8).toUpperCase()}`, c.user.id, str(p, "businessName", 120), str(p, "contactName", 80), str(p, "phone", 30), c.user.email,
+        str(p, "address", 200), optStr(p, "marketHub", 120), str(p, "city", 60), str(p, "state", 60), bool(p, "pickupAvailable", true), bool(p, "dispatchAvailable", true),
+        optStr(p, "description", 500), optStr(p, "specialties", 200)]);
+  },
+  async updateVendor(c, p) {
+    const v = await myVendor(c);
+    await c.d.run(
+      "UPDATE vendors SET business_name=$2, contact_name=$3, phone=$4, address=$5, market_hub=$6, city=$7, state=$8, pickup_available=$9, dispatch_available=$10, description=$11, specialties=$12, updated_at=now() WHERE id=$1",
+      [v.id, str(p, "businessName", 120), str(p, "contactName", 80), str(p, "phone", 30), str(p, "address", 200), optStr(p, "marketHub", 120), str(p, "city", 60), str(p, "state", 60),
+        bool(p, "pickupAvailable", true), bool(p, "dispatchAvailable", true), optStr(p, "description", 500), optStr(p, "specialties", 200)]);
+  },
+  async saveInventoryItem(c, p) {
+    const v = await myVendor(c);
+    const vals = [str(p, "productName", 120), str(p, "category", 80), optStr(p, "unit", 30) || "kg", num(p, "price", 1, 100_000_000), int(p, "stockQuantity", 0, 1_000_000),
+      p.minimumOrderQuantity == null ? 1 : int(p, "minimumOrderQuantity", 1, 100_000), bool(p, "available", true), optStr(p, "description", 300)];
+    if (typeof p.id === "string" && p.id) {
+      await c.d.run("UPDATE vendor_inventory SET product_name=$3, category=$4, unit=$5, price=$6, stock_quantity=$7, minimum_order_quantity=$8, available=$9, description=$10, updated_at=now() WHERE id=$1 AND vendor_id=$2", [p.id, v.id, ...vals]);
+    } else {
+      await c.d.run("INSERT INTO vendor_inventory (id, vendor_id, product_name, category, unit, price, stock_quantity, minimum_order_quantity, available, description, is_demo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", [newId(), v.id, ...vals, v.isDemo]);
+    }
+  },
+  async deleteInventoryItem(c, p) {
+    const v = await myVendor(c);
+    await c.d.run("DELETE FROM vendor_inventory WHERE id=$1 AND vendor_id=$2", [str(p, "id"), v.id]);
+  },
+  async uploadInventoryCsv(c, p) {
+    const v = await myVendor(c);
+    const csv = typeof p.csv === "string" ? p.csv : "";
+    if (csv.length > 200_000) fail("That file is too large. Upload at most 200 KB of CSV.");
+    let lines = csv.trim().split(/\r?\n/).filter((l) => l.trim());
+    if (!lines.length) return { totalRows: 0, validRows: 0, invalidRows: 0, errors: ["CSV content is empty"], warnings: [] };
+    const first = lines[0].toLowerCase();
+    if (first.includes("product") || first.includes("name") || first.includes("price")) lines = lines.slice(1);
+    const errors: string[] = [], warnings: string[] = [], rows: unknown[][] = [];
+    lines.slice(0, 1000).forEach((raw, i) => {
+      const row = i + 1;
+      const cols = raw.split(",").map((x) => x.trim().replace(/^"|"$/g, ""));
+      const name = cols[0] ?? "";
+      if (!name) { warnings.push(`Row ${row} skipped: Empty row`); return; }
+      const rawPrice = (cols[3] ?? "").replace(/₦/g, "").trim();
+      const price = Number(rawPrice);
+      if (!rawPrice || !Number.isFinite(price) || price <= 0) { errors.push(`Row ${row} error: Invalid price '${rawPrice}' for ${name} (must be > 0)`); return; }
+      const stock = Number.parseInt(cols[4] ?? "", 10);
+      const moq = Number.parseInt(cols[5] ?? "", 10);
+      const availRaw = (cols[6] ?? "").toLowerCase();
+      rows.push([newId(), v.id, name.slice(0, 120), (cols[1] || "Grains & Tubers").slice(0, 80), (cols[2] || "kg").slice(0, 30), price,
+        Number.isFinite(stock) && stock >= 0 ? stock : 50, Number.isFinite(moq) && moq > 0 ? moq : 1, !["false", "0", "no"].includes(availRaw), (cols[7] ?? "").slice(0, 300), v.isDemo]);
+    });
+    await insertMany(c.d, "vendor_inventory", ["id", "vendor_id", "product_name", "category", "unit", "price", "stock_quantity", "minimum_order_quantity", "available", "description", "is_demo"], rows);
+    return { totalRows: lines.length, validRows: rows.length, invalidRows: errors.length, errors, warnings };
+  },
+  async updateOrderStatus(c, p) {
+    const v = await myVendor(c);
+    const status = oneOf(p, "status", ORDER_STATUSES);
+    if (status === "PENDING_VENDOR_ACCEPTANCE" || status === "CANCELLED") fail("Vendors cannot set that status.");
+    const req = await c.d.one<Order>("SELECT * FROM shopping_requests WHERE id=$1 AND vendor_id=$2", [str(p, "id"), v.id]);
+    if (!req) return fail("Order not found.");
+    if (CLOSED.includes(req.status)) fail("This order is already closed.");
+    const reason = optStr(p, "reason", 300) || null;
+    const sid = shortId(req.id);
+    const accepted = ["ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "READY_FOR_DISPATCH", "OUT_FOR_DELIVERY", "COMPLETED", "DELIVERED"].includes(status);
+    const ready = ["READY_FOR_PICKUP", "READY_FOR_DISPATCH", "OUT_FOR_DELIVERY", "COMPLETED", "DELIVERED"].includes(status);
+    const completed = ["COMPLETED", "DELIVERED"].includes(status);
+    let dName = optStr(p, "dispatchName", 120), dPhone = optStr(p, "dispatchPhone", 30), dRef = optStr(p, "dispatchReference", 60);
+    const dispatching = status === "OUT_FOR_DELIVERY" || status === "READY_FOR_DISPATCH";
+    if (dispatching || dName || dPhone || dRef) {
+      dName = dName || req.dispatchName || `${req.vendorBusinessName} Dispatch Rider`;
+      dPhone = dPhone || req.dispatchPhone || req.vendorPhone || "";
+      dRef = dRef || req.dispatchReference || `DSP-${sid}`;
+    }
+    await c.d.run(
+      `UPDATE shopping_requests SET status=$2, rejection_reason=$3, updated_at=now(),
+         accepted_at = CASE WHEN $4 THEN COALESCE(accepted_at, now()) ELSE accepted_at END,
+         ready_at = CASE WHEN $5 THEN COALESCE(ready_at, now()) ELSE ready_at END,
+         completed_at = CASE WHEN $6 THEN COALESCE(completed_at, now()) ELSE completed_at END,
+         dispatch_name = CASE WHEN $7 <> '' THEN $7 ELSE dispatch_name END,
+         dispatch_phone = CASE WHEN $8 <> '' THEN $8 ELSE dispatch_phone END,
+         dispatch_reference = CASE WHEN $9 <> '' THEN $9 ELSE dispatch_reference END
+       WHERE id=$1`,
+      [req.id, status, status === "REJECTED" ? reason ?? "Items unavailable" : null, accepted, ready, completed, dName, dPhone, dRef]);
+    const base = { relatedOrderId: req.id, vendorName: req.vendorBusinessName, vendorPhone: req.vendorPhone, pickupLocation: req.pickupLocation };
+    const biz = req.vendorBusinessName;
+    const note: Record<string, [string, string, NoteExtra]> = {
+      ACCEPTED: ["Order Accepted!", `${biz} accepted your order #ORD-${sid}. Preparation has started.`, { ...base, orderStatus: "ACCEPTED" }],
+      PREPARING: ["Order Being Prepared", `${biz} is currently packing your items for Order #ORD-${sid}.`, { ...base, orderStatus: "PREPARING" }],
+      READY_FOR_PICKUP: ["Ready for Pickup!", `Your order #ORD-${sid} is ready for collection at ${req.pickupLocation}. Call ${req.vendorPhone} upon arrival.`, { ...base, orderStatus: "READY_FOR_PICKUP" }],
+      READY_FOR_DISPATCH: ["Order Ready for Dispatch", `Order #ORD-${sid} is packed and waiting for the rider. Dispatcher: ${dName} (${dPhone}). Reference: ${dRef}.`, { ...base, dispatchName: dName, dispatchPhone: dPhone, dispatchReference: dRef, orderStatus: "READY_FOR_DISPATCH" }],
+      OUT_FOR_DELIVERY: ["Order Out for Delivery!", `Order #ORD-${sid} is on the way! Dispatcher: ${dName} (${dPhone}). Reference: ${dRef}.`, { ...base, dispatchName: dName, dispatchPhone: dPhone, dispatchReference: dRef, orderStatus: "OUT_FOR_DELIVERY" }],
+      DELIVERED: ["Order Completed", `Order #ORD-${sid} has been completed. Thank you for shopping with ${biz}!`, { ...base, orderStatus: "COMPLETED" }],
+      COMPLETED: ["Order Completed", `Order #ORD-${sid} has been completed. Thank you for shopping with ${biz}!`, { ...base, orderStatus: "COMPLETED" }],
+      REJECTED: ["Order Declined", `${biz} was unable to accept Order #ORD-${sid}: ${reason ?? "Items unavailable"}.`, { ...base, orderStatus: "REJECTED" }],
+    };
+    const n = note[status];
+    if (n) await notify(c.d, req.userId, n[0], n[1], n[2]);
+  },
+  async hideOrder(c, p) {
+    const v = await myVendor(c);
+    await c.d.run("UPDATE shopping_requests SET hidden_by_vendor = true WHERE id=$1 AND vendor_id=$2 AND status = ANY($3)", [str(p, "id"), v.id, CLOSED]);
+  },
+  async clearCompletedOrders(c) {
+    const v = await myVendor(c);
+    await c.d.run("UPDATE shopping_requests SET hidden_by_vendor = true WHERE vendor_id=$1 AND status = ANY($2)", [v.id, CLOSED]);
+  },
+
+  // Admin
+  async saveCatalogItem(c, p) {
+    requireAdmin(c);
+    const kind = oneOf(p, "kind", Object.keys(CATALOG) as (keyof typeof CATALOG)[]);
+    const def = CATALOG[kind];
+    const item = (p.item ?? {}) as P;
+    const vals = def.cols.map((col) => {
+      const key = camel(col);
+      if ((def.nullable as readonly string[]).includes(col)) return optStr(item, key, 200) || null;
+      return col === "name" ? str(item, key, 160) : optStr(item, key, 2000);
+    });
+    try {
+      if (typeof item.id === "string" && item.id) {
+        await c.d.run(`UPDATE ${def.table} SET ${def.cols.map((col, i) => `${col}=$${i + 2}`).join(", ")} WHERE id=$1`, [item.id, ...vals]);
+      } else {
+        await c.d.run(`INSERT INTO ${def.table} (id, ${def.cols.join(", ")}) VALUES ($1, ${def.cols.map((_, i) => `$${i + 2}`).join(", ")})`, [newId(), ...vals]);
+      }
+    } catch (e) {
+      if ((e as { code?: string }).code === "23505") fail("An item with that name already exists.");
+      throw e;
+    }
+  },
+  async toggleCatalogActive(c, p) {
+    requireAdmin(c);
+    const kind = oneOf(p, "kind", Object.keys(CATALOG) as (keyof typeof CATALOG)[]);
+    await c.d.run(`UPDATE ${CATALOG[kind].table} SET is_active = NOT is_active WHERE id = $1`, [str(p, "id")]);
+  },
+  async setVendorStatus(c, p) {
+    requireAdmin(c);
+    await c.d.run("UPDATE vendors SET status=$2, is_verified=$3, updated_at=now() WHERE id=$1", [str(p, "vendorId", 80), oneOf(p, "status", ["PENDING", "ACTIVE", "SUSPENDED", "REJECTED"]), p.status === "ACTIVE"]);
+  },
+  async setUserRole(c, p) {
+    requireAdmin(c);
+    const userId = str(p, "userId", 80);
+    const role = oneOf(p, "role", ["user", "admin"]);
+    if (userId === c.user.id && role !== "admin") fail("You cannot remove your own administrator access.");
+    await c.d.run("UPDATE users SET role=$2 WHERE id=$1", [userId, role]);
+  },
+  async resetDemoData(c) {
+    requireAdmin(c);
+    await c.d.run("DELETE FROM vendors WHERE is_demo");
+    await seedDemoVendors(c.d);
+  },
+};
+
+/** Actions that change the shared catalog, so the client must refetch it. */
+export const CATALOG_ACTIONS = new Set(["saveCatalogItem", "toggleCatalogActive"]);
+
+export async function runAction(user: SessionUser, type: string, payload: P, actingVendorId: string | null): Promise<unknown> {
+  const handler = Object.prototype.hasOwnProperty.call(handlers, type) ? handlers[type] : null;
+  if (!handler) throw new ActionError("Unknown action.");
+  return tx((d) => handler({ d, user, actingVendorId }, payload));
+}

@@ -1,0 +1,36 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { currentUser } from "@/lib/auth";
+import { ActionError, CATALOG_ACTIONS, runAction } from "@/lib/server/actions";
+import { loadCatalog, loadState } from "@/lib/server/state";
+import { actingVendor, requireUser, sameOrigin } from "@/lib/server/session";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(req: Request) {
+  if (!sameOrigin(req)) return NextResponse.json({ ok: false, error: "Request blocked." }, { status: 403 });
+  const user = await requireUser();
+  if (user instanceof NextResponse) return user;
+
+  let body: { type?: unknown; payload?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+  }
+  const type = typeof body.type === "string" ? body.type : "";
+  const payload = body.payload && typeof body.payload === "object" ? (body.payload as Record<string, unknown>) : {};
+  const acting = actingVendor(req);
+
+  try {
+    const data = await runAction(user, type, payload, acting);
+    const d = await db();
+    const fresh = (await currentUser()) ?? user;
+    const [state, catalog] = await Promise.all([loadState(d, fresh, acting), CATALOG_ACTIONS.has(type) ? loadCatalog(d) : null]);
+    return NextResponse.json({ ok: true, data: data ?? null, state, catalog });
+  } catch (e) {
+    if (e instanceof ActionError) return NextResponse.json({ ok: false, error: e.message }, { status: 400 });
+    console.error(`action ${type} failed`, e);
+    return NextResponse.json({ ok: false, error: "Something went wrong on our side. Please try again." }, { status: 500 });
+  }
+}

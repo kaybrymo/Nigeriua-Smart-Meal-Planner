@@ -1,0 +1,39 @@
+# Nigerian Smart Meal Planner — web app
+
+The web version of the Android app in this repository. It keeps the same planning logic and Nigerian food data,
+and stores everything in Postgres (Neon) behind real email-and-password accounts.
+
+## Stack
+
+- Next.js 15 (App Router) and TypeScript, styled with Tailwind CSS
+- Neon Postgres through `pg`
+- Sessions: bcrypt password hashes and a signed, httpOnly cookie
+
+## Run locally
+
+```bash
+cp .env.example .env.local   # then fill in DATABASE_URL and AUTH_SECRET
+npm install
+npm run dev
+```
+
+The tables and the food catalog are created automatically the first time the app connects to an empty database.
+The first account to sign up becomes the administrator.
+
+## Environment variables
+
+| Name | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | yes | Neon connection string (pooled host) |
+| `AUTH_SECRET` | yes | 32+ random characters used to sign login sessions |
+| `GEMINI_API_KEY` | no | Enables live answers in "Ask the chef"; built-in guidance is used without it |
+| `GEMINI_MODEL` | no | Overrides the Gemini model name |
+
+## Layout
+
+- `app/(auth)` — login and sign-up
+- `app/(app)` — the signed-in screens
+- `app/api` — `state` (load), `action` (every change), `ai` (Gemini)
+- `lib/engine` — meal recommendation, recipe scaling, pairing and vendor matching, ported from the Kotlin app
+- `lib/data` — food, recipe, video and demo-vendor data converted from the Kotlin app
+- `lib/server` — database reads and the action handlers
