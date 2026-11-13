@@ -6,6 +6,7 @@ import { alternativeDrink, findAlternativeMeal, generateWeekPlan, type NewSlot, 
 import { buildShoppingList, categorizeIngredient, estimateDefaultNigerianPrice, matchVendors, naira } from "../engine/shopping";
 import { seedDemoVendors } from "../seed";
 import { DAY_NAMES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type SessionUser, type ShoppingItem, type Vendor } from "../types";
+import { askGemini, encryptSecret } from "./gemini";
 import { loadCatalog, resolveVendor } from "./state";
 
 export class ActionError extends Error {}
@@ -246,6 +247,17 @@ export const handlers: Record<string, Handler> = {
     const row = await c.d.one<{ passwordHash: string }>("SELECT password_hash FROM users WHERE id = $1", [c.user.id]);
     if (!row || !(await verifyPassword(current, row.passwordHash))) fail("Your current password is incorrect.");
     await c.d.run("UPDATE users SET password_hash = $2 WHERE id = $1", [c.user.id, await hashPassword(next)]);
+  },
+
+  async setGeminiKey(c, p) {
+    const key = typeof p.key === "string" ? p.key.trim() : "";
+    if (key.length < 20 || key.length > 200 || /\s/.test(key)) fail("That does not look like a Gemini API key. Copy the whole key from Google AI Studio.");
+    const reply = await askGemini("Reply with the single word: ready", key);
+    if (!reply) fail("Google did not accept this key. Check that you copied it fully and that it is a Gemini API key from Google AI Studio.");
+    await c.d.run("UPDATE users SET gemini_key_enc = $2 WHERE id = $1", [c.user.id, encryptSecret(key)]);
+  },
+  async removeGeminiKey(c) {
+    await c.d.run("UPDATE users SET gemini_key_enc = NULL WHERE id = $1", [c.user.id]);
   },
 
   // Weekly plan

@@ -1,5 +1,5 @@
 import { Pool, type PoolClient } from "pg";
-import { SCHEMA_SQL } from "./schema";
+import { MIGRATIONS_SQL, SCHEMA_SQL } from "./schema";
 
 declare global {
   // eslint-disable-next-line no-var
@@ -57,6 +57,7 @@ async function ensureReady(): Promise<void> {
       const pool = getPool();
       const check = await pool.query("SELECT to_regclass('public.notifications') AS t");
       if (!check.rows[0].t) await pool.query(SCHEMA_SQL);
+      await pool.query(MIGRATIONS_SQL);
       const { seedIfEmpty } = await import("./seed");
       await seedIfEmpty(wrap(pool));
     })().catch((e) => {

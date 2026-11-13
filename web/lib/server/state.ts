@@ -41,6 +41,8 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
     d.q<Omit<Order, "items">>("SELECT * FROM shopping_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 60", [user.id]),
     resolveVendor(d, user, actingVendorId),
   ]);
+  const own = await d.one<{ has: boolean }>("SELECT gemini_key_enc IS NOT NULL AS has FROM users WHERE id = $1", [user.id]);
+  const ai = { ownKey: !!own?.has, sharedKey: !!process.env.GEMINI_API_KEY };
   const [slots, shopping, orders, inventory, vendorOrderRows] = await Promise.all([
     plan ? d.q("SELECT * FROM meal_slots WHERE plan_id = $1 ORDER BY day_of_week", [plan.id]) : [],
     plan ? d.q("SELECT * FROM shopping_list_items WHERE plan_id = $1 ORDER BY category, item_name", [plan.id]) : [],
@@ -64,7 +66,7 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
   }
 
   return {
-    user, household, plan, vendor, inventory, orders, vendorOrders, admin,
+    ai, user, household, plan, vendor, inventory, orders, vendorOrders, admin,
     preferences, exclusions, slots, shopping, pantry, history, notifications,
   } as unknown as AppState;
 }

@@ -35,7 +35,7 @@ export default function ConfigPage() {
         </section>
         <section className="card p-5">
           <h2 className="flex items-center gap-2 text-lg font-semibold"><Sparkles size={18} className="text-suya-600" /> Gemini AI cooking assistant</h2>
-          <p className="mt-3 text-sm text-ink-soft">Powers “Ask the chef”. Without a key, the app shows built-in cooking guidance instead.</p>
+          <p className="mt-3 text-sm text-ink-soft">The shared key that powers “Ask the chef” for everyone. Users can also connect their own key from their profile; without either, the app shows built-in cooking guidance.</p>
           <button onClick={test} disabled={testing} className="btn-outline mt-4">{testing && <Spinner />} Test connection</button>
           {ai && (
             <div className="mt-4 rounded-xl bg-ivory p-4 text-sm">

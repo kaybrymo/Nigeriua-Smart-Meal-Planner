@@ -1,6 +1,7 @@
 "use client";
 import { KeyRound, Save, X } from "lucide-react";
 import { useState } from "react";
+import { GeminiKeyCard } from "@/components/gemini-key";
 import { useApp } from "@/components/store";
 import { cx, Field, PageHeader, Spinner } from "@/components/ui";
 import { CUISINES } from "@/lib/data/seed";
@@ -72,6 +73,7 @@ export default function ProfilePage() {
             <Field label="Your name"><input className="input" value={userName} onChange={(e) => setUserName(e.target.value)} maxLength={80} /></Field>
             <button onClick={() => act("updateProfile", { name: userName }, { success: "Name updated." })} disabled={!!busy || userName.trim().length < 2 || userName === state.user.name} className="btn-outline">Update name</button>
           </section>
+          <GeminiKeyCard />
           <section className="card space-y-4 p-5">
             <h2 className="text-lg font-semibold">Change password</h2>
             <Field label="Current password"><input className="input" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>

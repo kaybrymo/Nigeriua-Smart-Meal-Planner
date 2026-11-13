@@ -156,3 +156,8 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, created_at DESC);
 `;
+
+/** Additive changes for databases created by an earlier version. Idempotent; runs on every cold start. */
+export const MIGRATIONS_SQL = `
+ALTER TABLE users ADD COLUMN IF NOT EXISTS gemini_key_enc text;
+`;

@@ -26,7 +26,7 @@ The first account to sign up becomes the administrator.
 |---|---|---|
 | `DATABASE_URL` | yes | Neon connection string (pooled host) |
 | `AUTH_SECRET` | yes | 32+ random characters used to sign login sessions |
-| `GEMINI_API_KEY` | no | Enables live answers in "Ask the chef"; built-in guidance is used without it |
+| `GEMINI_API_KEY` | no | Shared key for "Ask the chef". Users can also connect their own key; built-in guidance is used without either |
 | `GEMINI_MODEL` | no | Overrides the Gemini model name |
 
 ## Layout

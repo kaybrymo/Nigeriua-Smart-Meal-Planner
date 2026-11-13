@@ -6,6 +6,7 @@ import { analyzePantryMatch } from "@/lib/engine/recommendation";
 import { effectiveServings, scaleRecipe } from "@/lib/engine/scaler";
 import type { MealSlot } from "@/lib/types";
 import { embed, findBestVideoForDish, thumb } from "@/lib/videos";
+import { GeminiKeyDialog } from "./gemini-key";
 import { useApp } from "./store";
 import { cx, Modal, PERIOD_STYLE, Spinner } from "./ui";
 
@@ -15,6 +16,7 @@ const TABS = ["Recipe", "Pairing", "Ask the chef", "Video"] as const;
 export function useAi() {
   const [text, setText] = useState<string | null>(null);
   const [live, setLive] = useState(false);
+  const [ownKeyFailed, setOwnKeyFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const { toast } = useApp();
   async function ask(body: Record<string, unknown>) {
@@ -23,18 +25,32 @@ export function useAi() {
       const res = await fetch("/api/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const json = await res.json();
       if (!json.ok) { toast(json.error || "The chef is unavailable right now.", "error"); return; }
-      setText(json.text); setLive(!!json.live);
+      setText(json.text); setLive(!!json.live); setOwnKeyFailed(!!json.ownKeyFailed);
     } catch { toast("You appear to be offline.", "error"); } finally { setLoading(false); }
   }
-  return { text, live, loading, ask, clear: () => setText(null) };
+  return { text, live, ownKeyFailed, loading, ask, clear: () => setText(null) };
 }
 
-export function AiAnswer({ text, live }: { text: string; live: boolean }) {
+export function AiAnswer({ text, live, ownKeyFailed = false }: { text: string; live: boolean; ownKeyFailed?: boolean }) {
+  const { state } = useApp();
+  const [open, setOpen] = useState(false);
+  const { ownKey, sharedKey } = state.ai;
   return (
     <div className="rounded-2xl border border-palm-200 bg-palm-50 p-4">
       <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-palm-700"><Sparkles size={13} /> {live ? "Gemini chef" : "Kitchen guide"}</p>
       <div className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{text.replace(/\*\*/g, "")}</div>
-      {!live && <p className="mt-3 text-xs text-ink-mute">Built-in guidance. Live AI answers appear once a Gemini key is configured.</p>}
+      {live && ownKeyFailed && <p className="mt-3 text-xs text-suya-700">Your own Gemini key did not work this time, so the shared one answered. <button onClick={() => setOpen(true)} className="font-semibold underline">Replace my key</button></p>}
+      {!live && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-palm-200 pt-3 text-xs text-ink-soft">
+          <span>
+            {ownKey ? "This is built-in guidance: your Gemini key did not answer. It may have reached its daily limit or been revoked."
+              : sharedKey ? "This is built-in guidance: the shared AI chef is busy right now. Connect your own free Gemini key to get live answers."
+              : "This is built-in guidance. Connect your own free Gemini key to get live answers from the AI chef."}
+          </span>
+          <button onClick={() => setOpen(true)} className="btn-outline btn-sm">{ownKey ? "Replace my key" : "Connect my Gemini key"}</button>
+        </div>
+      )}
+      <GeminiKeyDialog open={open} onClose={() => setOpen(false)} />
     </div>
   );
 }
@@ -161,7 +177,7 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
                 <button key={kind} onClick={() => ai.ask({ kind, meal: name })} disabled={ai.loading} className="btn-outline btn-sm"><Sparkles size={13} /> {label}</button>
               ))}
             </div>
-            {ai.loading ? <p className="flex items-center gap-2 text-sm text-ink-mute"><Spinner /> The chef is thinking…</p> : ai.text ? <AiAnswer text={ai.text} live={ai.live} /> : <p className="text-sm text-ink-mute">Ask for a full recipe, healthy substitutions or tips for {name}.</p>}
+            {ai.loading ? <p className="flex items-center gap-2 text-sm text-ink-mute"><Spinner /> The chef is thinking…</p> : ai.text ? <AiAnswer text={ai.text} live={ai.live} ownKeyFailed={ai.ownKeyFailed} /> : <p className="text-sm text-ink-mute">Ask for a full recipe, healthy substitutions or tips for {name}.</p>}
           </div>
         )}
 

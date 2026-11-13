@@ -67,6 +67,8 @@ export type VendorMatch = {
 
 export type AppState = {
   user: SessionUser;
+  /** AI chef availability: the user's own Gemini key and the shared one set by the site owner. */
+  ai: { ownKey: boolean; sharedKey: boolean };
   household: Household | null;
   preferences: Preference[];
   exclusions: Exclusion[];

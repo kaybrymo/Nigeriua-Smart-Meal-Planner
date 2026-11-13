@@ -117,7 +117,7 @@ export default function PantryPage() {
             <h2 className="text-lg font-semibold">Ask the chef</h2>
             <p className="mt-1 text-sm text-ink-mute">Get two or three meal ideas using mostly what is in your kitchen.</p>
             <button onClick={() => ai.ask({ kind: "PANTRY", items: available.map((p) => p.name), heritage })} disabled={ai.loading || !available.length} className="btn-outline mt-3">{ai.loading ? <Spinner /> : <ChefHat size={16} />} Suggest meals</button>
-            {ai.text && <div className="mt-4"><AiAnswer text={ai.text} live={ai.live} /></div>}
+            {ai.text && <div className="mt-4"><AiAnswer text={ai.text} live={ai.live} ownKeyFailed={ai.ownKeyFailed} /></div>}
           </div>
         </aside>
       </div>

@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { askGemini, decryptSecret, GEMINI_MODEL as MODEL } from "@/lib/server/gemini";
 import { requireUser, sameOrigin } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash";
 
 function offlineAdvice(meal: string, kind: string): string {
   if (kind === "SUBSTITUTION") return `Traditional substitution advice for ${meal}:\n1. If fresh scotch bonnet (Ata Rodo) is unavailable, use cameroon pepper or coarse dried chili flakes.\n2. Instead of beef or goat meat, try pan-seared croaker, smoked catfish, or boiled eggs.\n3. For reduced sodium, flavor with blended crayfish, iru (locust beans), and fragrant onions.`;
@@ -24,27 +25,25 @@ function offlinePantry(items: string[], heritage: string): string {
   return `Ideas from your kitchen (${heritage} heritage):\n\n${ideas.slice(0, 3).map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\nChef's tip: sauté onions, crayfish and iru gently first. That base carries the aroma of most Nigerian dishes.`;
 }
 
-async function gemini(prompt: string): Promise<string | null> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return null;
-  try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-      signal: AbortSignal.timeout(45_000),
-    });
-    if (!res.ok) {
-      console.warn("Gemini returned", res.status);
-      return null;
-    }
-    const json = await res.json();
-    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-    return typeof text === "string" && text.trim() ? text : null;
-  } catch (e) {
-    console.warn("Gemini request failed", e);
-    return null;
+type Answer = { text: string | null; source: "own" | "shared" | "builtin"; ownKeyFailed: boolean };
+
+/** The user's own key is tried first so the shared allowance is spared; the shared key is the fallback. */
+async function answer(userId: string, prompt: string): Promise<Answer> {
+  const d = await db();
+  const row = await d.one<{ geminiKeyEnc: string | null }>("SELECT gemini_key_enc FROM users WHERE id = $1", [userId]);
+  const own = row?.geminiKeyEnc ? decryptSecret(row.geminiKeyEnc) : null;
+  let ownKeyFailed = false;
+  if (own) {
+    const text = await askGemini(prompt, own);
+    if (text) return { text, source: "own", ownKeyFailed };
+    ownKeyFailed = true;
   }
+  const shared = process.env.GEMINI_API_KEY;
+  if (shared) {
+    const text = await askGemini(prompt, shared);
+    if (text) return { text, source: "shared", ownKeyFailed };
+  }
+  return { text: null, source: "builtin", ownKeyFailed };
 }
 
 export async function POST(req: Request) {
@@ -58,7 +57,7 @@ export async function POST(req: Request) {
     if (user.role !== "admin") return NextResponse.json({ ok: false, error: "Administrator access is required." }, { status: 403 });
     if (!process.env.GEMINI_API_KEY) return NextResponse.json({ ok: true, configured: false, connected: false, model: MODEL });
     const started = Date.now();
-    const text = await gemini("Say: Nigerian Smart Meal Planner Gemini Connection Successful");
+    const text = await askGemini("Say: Nigerian Smart Meal Planner Gemini Connection Successful", process.env.GEMINI_API_KEY);
     return NextResponse.json({ ok: true, configured: true, connected: !!text, latencyMs: Date.now() - started, model: MODEL });
   }
 
@@ -67,8 +66,8 @@ export async function POST(req: Request) {
     const heritage = typeof body.heritage === "string" ? body.heritage.slice(0, 120) : "Nigerian";
     if (!items.length) return NextResponse.json({ ok: false, error: "Add some foodstuff to your kitchen first." }, { status: 400 });
     const prompt = `You are an acclaimed Nigerian Master Chef and Culinary Consultant.\nThe user has the following foodstuff and ingredients at home right now:\n${items.join(", ")}\nHousehold Heritage / Preference: ${heritage} Nigerian Cuisine.\nPlease suggest 2 to 3 delicious, authentic Nigerian meal combinations they can prepare right now using strictly (or mostly) what they have.\nFor each meal:\n1. Meal Name & Dish Type (e.g. Breakfast, Quick Lunch, or Sunday Dinner)\n2. Ingredients utilized from their kitchen\n3. Any optional small garnish or addition\n4. Quick, clear preparation steps (3-4 bullet points)\n5. A chef's local tip for authentic aroma and flavor.\nKeep the tone warm, welcoming (like a passionate Nigerian culinary elder or chef), practical, and concise.`;
-    const text = await gemini(prompt);
-    return NextResponse.json({ ok: true, text: text ?? offlinePantry(items, heritage), live: !!text });
+    const a = await answer(user.id, prompt);
+    return NextResponse.json({ ok: true, text: a.text ?? offlinePantry(items, heritage), live: !!a.text, source: a.source, ownKeyFailed: a.ownKeyFailed });
   }
 
   const meal = typeof body.meal === "string" ? body.meal.trim().slice(0, 160) : "";
@@ -77,6 +76,6 @@ export async function POST(req: Request) {
     kind === "SUBSTITUTION" ? `As a Nigerian culinary expert, provide 2-3 healthy and authentic ingredient substitution suggestions for the Nigerian dish '${meal}'. Keep it concise and practical.` :
     kind === "TIPS" ? `Provide 3 authentic chef tips for perfecting the taste, aroma, and presentation of Nigerian '${meal}'.` :
     `Provide a traditional, step-by-step authentic Nigerian recipe for preparing '${meal}', including prep time, key ingredients, and cooking steps. Keep the tone warm and informative.`;
-  const text = await gemini(prompt);
-  return NextResponse.json({ ok: true, text: text ?? offlineAdvice(meal, kind), live: !!text });
+  const a = await answer(user.id, prompt);
+  return NextResponse.json({ ok: true, text: a.text ?? offlineAdvice(meal, kind), live: !!a.text, source: a.source, ownKeyFailed: a.ownKeyFailed });
 }
