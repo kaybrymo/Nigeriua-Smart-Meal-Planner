@@ -7,7 +7,7 @@ import { buildShoppingList, categorizeIngredient, estimateDefaultNigerianPrice, 
 import { seedDemoVendors } from "../seed";
 import { DAY_NAMES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type SessionUser, type ShoppingItem, type Vendor } from "../types";
 import { askGemini, encryptSecret } from "./gemini";
-import { loadCatalog, resolveVendor } from "./state";
+import { isDemoTester, loadCatalog, resolveVendor } from "./state";
 
 export class ActionError extends Error {}
 const fail = (msg: string): never => { throw new ActionError(msg); };
@@ -142,6 +142,16 @@ async function myVendor(c: Ctx): Promise<Vendor> {
   const v = await resolveVendor(c.d, c.user, c.actingVendorId);
   return v ?? fail("Register your vendor business first.");
 }
+
+/** For changes to a vendor's own stock and profile, which demo testers must not make on shared demo data. */
+async function myEditableVendor(c: Ctx): Promise<Vendor> {
+  const v = await myVendor(c);
+  if (isDemoTester(c.user, v)) fail("Demo vendor stock and details are shared, so only an administrator can change them. Register your own business to manage stock.");
+  return v;
+}
+
+/** The user id a demo tester's order queries are limited to, or null when the vendor may see every order. */
+const orderOwner = (c: Ctx, v: Vendor): string | null => (isDemoTester(c.user, v) ? c.user.id : null);
 
 type NoteExtra = Partial<{ relatedOrderId: string; vendorName: string; vendorPhone: string; pickupLocation: string; dispatchName: string; dispatchPhone: string; dispatchReference: string; orderStatus: string; type: string }>;
 async function notify(d: Db, userId: string, title: string, message: string, x: NoteExtra = {}): Promise<void> {
@@ -435,14 +445,14 @@ export const handlers: Record<string, Handler> = {
         optStr(p, "description", 500), optStr(p, "specialties", 200)]);
   },
   async updateVendor(c, p) {
-    const v = await myVendor(c);
+    const v = await myEditableVendor(c);
     await c.d.run(
       "UPDATE vendors SET business_name=$2, contact_name=$3, phone=$4, address=$5, market_hub=$6, city=$7, state=$8, pickup_available=$9, dispatch_available=$10, description=$11, specialties=$12, updated_at=now() WHERE id=$1",
       [v.id, str(p, "businessName", 120), str(p, "contactName", 80), str(p, "phone", 30), str(p, "address", 200), optStr(p, "marketHub", 120), str(p, "city", 60), str(p, "state", 60),
         bool(p, "pickupAvailable", true), bool(p, "dispatchAvailable", true), optStr(p, "description", 500), optStr(p, "specialties", 200)]);
   },
   async saveInventoryItem(c, p) {
-    const v = await myVendor(c);
+    const v = await myEditableVendor(c);
     const vals = [str(p, "productName", 120), str(p, "category", 80), optStr(p, "unit", 30) || "kg", num(p, "price", 1, 100_000_000), int(p, "stockQuantity", 0, 1_000_000),
       p.minimumOrderQuantity == null ? 1 : int(p, "minimumOrderQuantity", 1, 100_000), bool(p, "available", true), optStr(p, "description", 300)];
     if (typeof p.id === "string" && p.id) {
@@ -452,11 +462,11 @@ export const handlers: Record<string, Handler> = {
     }
   },
   async deleteInventoryItem(c, p) {
-    const v = await myVendor(c);
+    const v = await myEditableVendor(c);
     await c.d.run("DELETE FROM vendor_inventory WHERE id=$1 AND vendor_id=$2", [str(p, "id"), v.id]);
   },
   async uploadInventoryCsv(c, p) {
-    const v = await myVendor(c);
+    const v = await myEditableVendor(c);
     const csv = typeof p.csv === "string" ? p.csv : "";
     if (csv.length > 200_000) fail("That file is too large. Upload at most 200 KB of CSV.");
     let lines = csv.trim().split(/\r?\n/).filter((l) => l.trim());
@@ -485,7 +495,7 @@ export const handlers: Record<string, Handler> = {
     const v = await myVendor(c);
     const status = oneOf(p, "status", ORDER_STATUSES);
     if (status === "PENDING_VENDOR_ACCEPTANCE" || status === "CANCELLED") fail("Vendors cannot set that status.");
-    const req = await c.d.one<Order>("SELECT * FROM shopping_requests WHERE id=$1 AND vendor_id=$2", [str(p, "id"), v.id]);
+    const req = await c.d.one<Order>("SELECT * FROM shopping_requests WHERE id=$1 AND vendor_id=$2 AND ($3::text IS NULL OR user_id = $3)", [str(p, "id"), v.id, orderOwner(c, v)]);
     if (!req) return fail("Order not found.");
     if (CLOSED.includes(req.status)) fail("This order is already closed.");
     const reason = optStr(p, "reason", 300) || null;
@@ -525,13 +535,38 @@ export const handlers: Record<string, Handler> = {
     const n = note[status];
     if (n) await notify(c.d, req.userId, n[0], n[1], n[2]);
   },
+  // Mirrors the Android vendor dashboard's "Create Sample Order to Test Dispatch".
+  async createSampleOrder(c) {
+    const v = await myVendor(c);
+    const h = await c.d.one<Household>("SELECT * FROM households WHERE user_id = $1", [c.user.id]);
+    const id = newId();
+    const total = 18500;
+    const cityCode = v.city.length >= 3 ? v.city.slice(0, 3).toUpperCase() : "NGR";
+    const pickup = v.address + ", " + v.city;
+    const ref = "DSP-" + cityCode + "-" + (10000 + Math.floor(Math.random() * 90000));
+    await c.d.run(
+      "INSERT INTO shopping_requests (id, user_id, household_name, vendor_id, vendor_business_name, total_estimated_amount, fulfillment_type, delivery_address, customer_phone, notes, status, vendor_phone, pickup_location, dispatch_reference, final_total, is_demo, accepted_at) " +
+        "VALUES ($1,$2,$3,$4,$5,$6,'DISPATCH',$7,$8,$9,'PREPARING',$10,$11,$12,$6,$13, now())",
+      [id, c.user.id, h?.name || "Adebayo Household (Lekki)", v.id, v.businessName, total, "14 Admiralty Way, Lekki Phase 1, Lagos", h?.phone || "0803 123 4567",
+        "Sample order: 5kg Brown Beans, 2kg Titus Fish, 1L Palm Oil (ready for dispatch)", v.phone, pickup, ref, v.isDemo]);
+    await insertMany(c.d, "shopping_request_items", ["id", "request_id", "product_name", "category", "quantity_requested", "unit_price_at_request", "total_price"], [
+      [newId(), id, "Brown Beans", "Grains & Tubers", "5 kg", 1500, 7500],
+      [newId(), id, "Titus Fish", "Proteins", "2 kg", 4000, 8000],
+      [newId(), id, "Palm Oil", "Oils & Condiments", "1 litre", 3000, 3000],
+    ]);
+    const base = { relatedOrderId: id, vendorName: v.businessName, vendorPhone: v.phone, pickupLocation: pickup };
+    const no = "#ORD-" + shortId(id);
+    await notify(c.d, c.user.id, "Shopping Request Sent", "Your shopping list was submitted to " + v.businessName + " (Order " + no + "). Total: " + naira(total) + ".", { ...base, orderStatus: "PENDING_VENDOR_ACCEPTANCE" });
+    await notify(c.d, c.user.id, "Order Being Prepared", v.businessName + " is currently packing your items for Order " + no + ".", { ...base, orderStatus: "PREPARING" });
+    return { orderId: id };
+  },
   async hideOrder(c, p) {
     const v = await myVendor(c);
-    await c.d.run("UPDATE shopping_requests SET hidden_by_vendor = true WHERE id=$1 AND vendor_id=$2 AND status = ANY($3)", [str(p, "id"), v.id, CLOSED]);
+    await c.d.run("UPDATE shopping_requests SET hidden_by_vendor = true WHERE id=$1 AND vendor_id=$2 AND status = ANY($3) AND ($4::text IS NULL OR user_id = $4)", [str(p, "id"), v.id, CLOSED, orderOwner(c, v)]);
   },
   async clearCompletedOrders(c) {
     const v = await myVendor(c);
-    await c.d.run("UPDATE shopping_requests SET hidden_by_vendor = true WHERE vendor_id=$1 AND status = ANY($2)", [v.id, CLOSED]);
+    await c.d.run("UPDATE shopping_requests SET hidden_by_vendor = true WHERE vendor_id=$1 AND status = ANY($2) AND ($3::text IS NULL OR user_id = $3)", [v.id, CLOSED, orderOwner(c, v)]);
   },
 
   // Admin

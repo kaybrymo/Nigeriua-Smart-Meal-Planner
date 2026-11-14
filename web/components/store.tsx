@@ -81,7 +81,7 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
   useEffect(() => {
     let saved: string | null = null;
     try { saved = sessionStorage.getItem(ACTING_KEY); } catch { /* private mode */ }
-    if (saved && initialState.user.role === "admin") { actingRef.current = saved; setActing(saved); void refresh(); }
+    if (saved) { actingRef.current = saved; setActing(saved); void refresh(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

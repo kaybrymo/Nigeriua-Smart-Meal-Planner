@@ -1,15 +1,31 @@
 "use client";
-import { ChefHat, Pencil, Phone, Plus, Trash2, Upload } from "lucide-react";
+import { Bike, ChefHat, FlaskConical, Pencil, Phone, Plus, Trash2, Truck, Upload } from "lucide-react";
 import { useState } from "react";
 import { useApp } from "@/components/store";
 import { cx, Empty, Field, Modal, PageHeader, Spinner, Stat, When } from "@/components/ui";
 import { naira } from "@/lib/engine/shopping";
 import { CLOSED, orderNo, STATUS_LABEL, STATUS_TONE } from "@/lib/orders";
+import { DEMO_VENDOR_1, DEMO_VENDOR_1_ID } from "@/lib/data/demo-vendors";
 import { NIGERIAN_STATES, type InventoryItem, type Order, type Vendor } from "@/lib/types";
 
 const INV_CATEGORIES = ["Grains & Tubers", "Vegetables & Peppers", "Proteins", "Spices & Aromatics", "Oils & Condiments", "Other"];
 const UNITS = ["kg", "bag", "basket", "tuber", "bunch", "bottle", "cup", "portion", "pack", "10kg"];
 const CSV_SAMPLE = "product,category,unit,price,stock,min order,available,description\nRice,Grains & Tubers,bag,28000,40,1,yes,Long grain parboiled\nPalm Oil,Oils & Condiments,bottle,9000,25,1,yes,Fresh red oil";
+
+type Dispatch = { order: Order; status: string; mode: "own" | "courier"; name: string; phone: string; ref: string };
+const shortNo = (id: string) => id.slice(-6).toUpperCase();
+const ownRiders = (store: string, phone: string) => [
+  { label: "My own bike", name: `${store} Rider (In-House Bike)`, phone, prefix: "OWN-BIKE" },
+  { label: "Store staff", name: `${store} Staff Drop-off`, phone, prefix: "INHOUSE" },
+  { label: "Store errand rider", name: "Musa (Store Rider)", phone, prefix: "OWN-BIKE" },
+];
+const COURIERS = [
+  { label: "Gokada", name: "Babatunde Alabi (Gokada)", phone: "0803 456 7891", prefix: "GOK" },
+  { label: "Kwik Delivery", name: "Emeka Okonkwo (Kwik)", phone: "0812 345 6789", prefix: "KWI" },
+  { label: "MAX.ng Logistics", name: "Ibrahim Danladi (MAX.ng)", phone: "0809 876 5432", prefix: "MAX" },
+  { label: "Chowdeck Fleet", name: "Tunde Bakare (Chowdeck)", phone: "0701 234 5678", prefix: "CHO" },
+  { label: "Ahmed Express", name: "Ahmed Musa (Ahmed Express)", phone: "0800 123 4567", prefix: "AHM" },
+];
 
 type BizForm = { businessName: string; contactName: string; phone: string; address: string; marketHub: string; city: string; state: string; pickupAvailable: boolean; dispatchAvailable: boolean; description: string; specialties: string };
 const bizFrom = (v?: Vendor | null, name = ""): BizForm => ({
@@ -58,13 +74,21 @@ export default function VendorPage() {
   const [csvResult, setCsvResult] = useState<{ totalRows: number; validRows: number; invalidRows: number; errors: string[]; warnings: string[] } | null>(null);
   const [reject, setReject] = useState<Order | null>(null);
   const [reason, setReason] = useState("");
-  const [dispatch, setDispatch] = useState<{ order: Order; status: string; name: string; phone: string; ref: string } | null>(null);
+  const [dispatch, setDispatch] = useState<Dispatch | null>(null);
 
   if (!v) {
     return (
       <>
         <PageHeader eyebrow="Market" title="Sell on the marketplace" description="Register your foodstuff business to list your prices and receive shopping requests from households near you." />
+        <section className="mb-6 flex max-w-3xl flex-wrap items-center justify-between gap-4 rounded-2xl border border-gold-400 bg-gold-100 p-5">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-sm font-bold"><FlaskConical size={16} /> Try it first with a demo vendor</p>
+            <p className="mt-1 text-sm text-ink-soft">Open the dashboard of {DEMO_VENDOR_1.businessName}, create a sample order and walk it through packing, assigning a rider and delivery. You only see orders you placed yourself.</p>
+          </div>
+          <button onClick={() => setActingVendor(DEMO_VENDOR_1_ID)} className="btn-accent">Open demo vendor</button>
+        </section>
         <div className="card max-w-3xl p-5 sm:p-6">
+          <h2 className="mb-4 text-lg font-semibold">Register your own business</h2>
           <BusinessForm f={reg} set={setReg} />
           <button onClick={() => act("registerVendor", reg, { success: "Your vendor business is live. Add your stock next." })} disabled={!!busy || !bizValid(reg)} className="btn-primary mt-6">{busy === "registerVendor" ? <Spinner /> : <ChefHat size={16} />} Register my business</button>
         </div>
@@ -79,7 +103,12 @@ export default function VendorPage() {
   const formBiz = biz ?? bizFrom(v);
 
   const advance = (o: Order, status: string) => {
-    if (status === "READY_FOR_DISPATCH" || status === "OUT_FOR_DELIVERY") setDispatch({ order: o, status, name: o.dispatchName, phone: o.dispatchPhone, ref: o.dispatchReference });
+    if (status === "READY_FOR_DISPATCH" || status === "OUT_FOR_DELIVERY") {
+      const first = ownRiders(v.businessName, v.phone)[0];
+      const assigned = !!o.dispatchName;
+      setDispatch({ order: o, status, mode: assigned && !o.dispatchReference.startsWith("OWN-") && !o.dispatchReference.startsWith("INHOUSE-") ? "courier" : "own",
+        name: o.dispatchName || first.name, phone: o.dispatchPhone || first.phone, ref: assigned ? o.dispatchReference : `${first.prefix}-${shortNo(o.id)}` });
+    }
     else void act("updateOrderStatus", { id: o.id, status }, { success: `${orderNo(o.id)}: ${STATUS_LABEL[status]}. The customer has been notified.` });
   };
   const saveItem = async () => {
@@ -118,8 +147,11 @@ export default function VendorPage() {
 
   return (
     <>
-      {actingVendorId && state.user.role === "admin" && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold-400 bg-gold-100 px-4 py-3 text-sm"><span>You are managing <strong>{v.businessName}</strong> as an administrator.</span><button onClick={() => setActingVendor(null)} className="btn-outline btn-sm">Stop managing</button></div>
+      {actingVendorId && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold-400 bg-gold-100 px-4 py-3 text-sm">
+          <span>{state.user.role === "admin" ? <>You are managing <strong>{v.businessName}</strong> as an administrator.</> : <>You are testing the demo vendor <strong>{v.businessName}</strong>. You see only orders you placed, and its stock is read-only.</>}</span>
+          <button onClick={() => setActingVendor(null)} className="btn-outline btn-sm">{state.user.role === "admin" ? "Stop managing" : "Exit demo"}</button>
+        </div>
       )}
       <PageHeader eyebrow={`${v.city}, ${v.state}${v.status !== "ACTIVE" ? ` · ${v.status}` : ""}`} title={v.businessName} description="Accept shopping requests, keep customers updated and manage your stock and prices." />
       {v.status !== "ACTIVE" && <p className="mb-5 rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">Your business is {v.status.toLowerCase()} and is hidden from shoppers. Contact an administrator.</p>}
@@ -131,6 +163,12 @@ export default function VendorPage() {
       </div>
       <div role="tablist" className="my-6 flex gap-1 rounded-xl bg-sand p-1 sm:w-fit">{(["Orders", "Inventory", "Business"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("flex-1 rounded-lg px-5 py-2 text-sm font-semibold transition", tab === t ? "bg-white shadow-sm" : "text-ink-mute hover:text-ink")}>{t}</button>)}</div>
 
+      {tab === "Orders" && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3">
+          <p className="text-sm text-ink-soft"><strong className="text-ink">Testing?</strong> Create a sample dispatch order from your own household, already accepted and being packed.</p>
+          <button onClick={() => act("createSampleOrder", {}, { success: "Sample order created. It is ready for you to assign a rider." })} disabled={!!busy} className="btn-outline btn-sm">{busy === "createSampleOrder" ? <Spinner size={13} /> : <FlaskConical size={14} />} Create sample order</button>
+        </div>
+      )}
       {tab === "Orders" && (!orders.length ? <Empty icon={<ChefHat size={22} />} title="No orders yet" body="Shopping requests from households appear here as soon as they are sent." /> : (
         <div className="space-y-8">
           {active.length > 0 && <section><h2 className="mb-3 text-xl font-semibold">Open orders</h2><div className="space-y-4">{active.map(orderCard)}</div></section>}
@@ -210,15 +248,29 @@ export default function VendorPage() {
         <Field label="Reason shown to the customer" hint="Leave empty to say “Items unavailable”."><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
       </Modal>
 
-      <Modal open={!!dispatch} onClose={() => setDispatch(null)} title={dispatch ? STATUS_LABEL[dispatch.status] : ""} subtitle="Rider details are sent to the customer."
-        footer={<><button onClick={() => setDispatch(null)} className="btn-ghost">Cancel</button><button onClick={async () => { const d = dispatch!; setDispatch(null); await act("updateOrderStatus", { id: d.order.id, status: d.status, dispatchName: d.name, dispatchPhone: d.phone, dispatchReference: d.ref }, { success: `${orderNo(d.order.id)}: ${STATUS_LABEL[d.status]}. The customer has been notified.` }); }} className="btn-primary">Confirm</button></>}>
-        {dispatch && (
-          <div className="space-y-4">
-            <Field label="Rider or dispatch company" hint="Leave empty to use your business name."><input className="input" value={dispatch.name} onChange={(e) => setDispatch({ ...dispatch, name: e.target.value })} maxLength={120} /></Field>
-            <Field label="Rider phone"><input className="input" type="tel" value={dispatch.phone} onChange={(e) => setDispatch({ ...dispatch, phone: e.target.value })} maxLength={30} /></Field>
-            <Field label="Dispatch reference"><input className="input" value={dispatch.ref} onChange={(e) => setDispatch({ ...dispatch, ref: e.target.value })} maxLength={60} /></Field>
-          </div>
-        )}
+      <Modal open={!!dispatch} onClose={() => setDispatch(null)} title="Assign a rider" subtitle={dispatch ? `${orderNo(dispatch.order.id)} · ${dispatch.order.householdName}` : undefined}
+        footer={<><button onClick={() => setDispatch(null)} className="btn-ghost">Cancel</button><button disabled={!dispatch?.name.trim() || !dispatch?.phone.trim()} onClick={async () => { const d = dispatch!; setDispatch(null); await act("updateOrderStatus", { id: d.order.id, status: d.status, dispatchName: d.name, dispatchPhone: d.phone, dispatchReference: d.ref }, { success: `${orderNo(d.order.id)}: ${STATUS_LABEL[d.status]}. The customer has the rider's details.` }); }} className="btn-primary">{dispatch?.status === "OUT_FOR_DELIVERY" ? "Send out for delivery" : "Mark ready for dispatch"}</button></>}>
+        {dispatch && (() => {
+          const own = ownRiders(v.businessName, v.phone);
+          const list = dispatch.mode === "own" ? own : COURIERS;
+          const pick = (r: { name: string; phone: string; prefix: string }, mode: "own" | "courier") => setDispatch({ ...dispatch, mode, name: r.name, phone: r.phone, ref: `${r.prefix}-${shortNo(dispatch.order.id)}` });
+          return (
+            <div className="space-y-4">
+              {dispatch.order.deliveryAddress && <p className="rounded-xl bg-ivory p-3 text-sm"><span className="eyebrow block">Deliver to</span>{dispatch.order.deliveryAddress}</p>}
+              <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Delivery method">
+                <button role="tab" aria-selected={dispatch.mode === "own"} onClick={() => pick(own[0], "own")} className={cx("flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-semibold transition", dispatch.mode === "own" ? "border-palm-600 bg-palm-50 text-palm-800" : "border-line bg-white")}><Bike size={16} /> Own bike or rider</button>
+                <button role="tab" aria-selected={dispatch.mode === "courier"} onClick={() => pick(COURIERS[0], "courier")} className={cx("flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-semibold transition", dispatch.mode === "courier" ? "border-palm-600 bg-palm-50 text-palm-800" : "border-line bg-white")}><Truck size={16} /> Courier partner</button>
+              </div>
+              <p className="text-xs text-ink-mute">{dispatch.mode === "own" ? "In-house delivery with your own store motorcycle or staff. No courier fees." : "Hand the order to a courier company. Their rider's details go to the customer."}</p>
+              <div className="flex flex-wrap gap-2">{list.map((r) => <button key={r.label} type="button" aria-pressed={dispatch.name === r.name} onClick={() => pick(r, dispatch.mode)} className={cx("chip", dispatch.name === r.name && "chip-on")}>{r.label}</button>)}</div>
+              <Field label="Rider name"><input className="input" value={dispatch.name} onChange={(e) => setDispatch({ ...dispatch, name: e.target.value })} maxLength={120} /></Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Rider phone"><input className="input" type="tel" value={dispatch.phone} onChange={(e) => setDispatch({ ...dispatch, phone: e.target.value })} maxLength={30} /></Field>
+                <Field label="Dispatch reference"><input className="input" value={dispatch.ref} onChange={(e) => setDispatch({ ...dispatch, ref: e.target.value })} maxLength={60} /></Field>
+              </div>
+            </div>
+          );
+        })()}
       </Modal>
     </>
   );

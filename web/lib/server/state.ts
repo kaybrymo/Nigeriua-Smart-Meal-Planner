@@ -20,14 +20,20 @@ async function withItems(d: Db, orders: Omit<Order, "items">[]): Promise<Order[]
   return orders.map((o) => ({ ...o, items: items.filter((i) => i.requestId === o.id) }));
 }
 
-/** Which vendor dashboard this user may see: their own, or (admins only) one they chose to manage. */
+/**
+ * Which vendor dashboard this user may see: their own, one an administrator chose to manage,
+ * or a demo vendor that any signed-in user may try out (as in the Android app's "demo vendor" login).
+ */
 export async function resolveVendor(d: Db, user: SessionUser, actingVendorId?: string | null): Promise<Vendor | null> {
-  if (actingVendorId && user.role === "admin") {
+  if (actingVendorId) {
     const v = await d.one<Vendor>("SELECT * FROM vendors WHERE id = $1", [actingVendorId]);
-    if (v) return v;
+    if (v && (user.role === "admin" || v.isDemo)) return v;
   }
   return d.one<Vendor>("SELECT * FROM vendors WHERE user_id = $1 ORDER BY created_at LIMIT 1", [user.id]);
 }
+
+/** Someone trying a demo vendor only sees and handles their own orders, so other customers' details stay private. */
+export const isDemoTester = (user: SessionUser, v: Vendor) => v.isDemo && v.userId !== user.id && user.role !== "admin";
 
 export async function loadState(d: Db, user: SessionUser, actingVendorId?: string | null): Promise<AppState> {
   const [household, preferences, exclusions, plan, pantry, history, notifications, orderRows, vendor] = await Promise.all([
@@ -48,7 +54,11 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
     plan ? d.q("SELECT * FROM shopping_list_items WHERE plan_id = $1 ORDER BY category, item_name", [plan.id]) : [],
     withItems(d, orderRows),
     vendor ? d.q<InventoryItem>("SELECT * FROM vendor_inventory WHERE vendor_id = $1 ORDER BY category, product_name", [vendor.id]) : [],
-    vendor ? d.q<Omit<Order, "items">>("SELECT * FROM shopping_requests WHERE vendor_id = $1 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id]) : [],
+    vendor
+      ? isDemoTester(user, vendor)
+        ? d.q<Omit<Order, "items">>("SELECT * FROM shopping_requests WHERE vendor_id = $1 AND user_id = $2 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id, user.id])
+        : d.q<Omit<Order, "items">>("SELECT * FROM shopping_requests WHERE vendor_id = $1 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id])
+      : [],
   ]);
   const vendorOrders = await withItems(d, vendorOrderRows);
 
