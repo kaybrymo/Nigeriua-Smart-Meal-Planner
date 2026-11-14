@@ -113,6 +113,7 @@ export default function ProfilePage() {
           ))}</ul>
         )}
       </section>
+      <p className="mt-6 text-xs text-ink-mute">Food photos are from Wikimedia Commons. <a href="/credits" className="font-semibold text-palm-600 hover:underline">See photo credits</a></p>
     </>
   );
 }

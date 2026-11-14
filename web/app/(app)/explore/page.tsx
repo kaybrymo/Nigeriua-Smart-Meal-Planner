@@ -97,7 +97,7 @@ export default function ExplorePage() {
             <article key={c.key} className="card flex flex-col overflow-hidden p-2.5">
               {c.prefCategory && <button onClick={() => setOpen({ mealName: c.name, ingredients: c.ingredients })} aria-label={`Open ${c.name}`} className="mb-3 block overflow-hidden rounded-2xl"><MealThumb name={c.name} drink={c.prefCategory === "DRINK"} className="aspect-[16/9] w-full" /></button>}
               <div className="flex flex-1 flex-col px-1.5 pb-1.5">
-              <span className="badge self-start bg-sand text-ink-soft">{c.tag}</span>
+              {c.tag && <span className="badge self-start bg-sand text-ink-soft">{c.tag}</span>}
               <h3 className="mt-2 text-[15px] font-semibold leading-snug">{c.name}</h3>
               {c.body && <p className="mt-1 line-clamp-3 text-sm text-ink-soft">{c.body}</p>}
               {c.meta && <p className="mt-1.5 line-clamp-2 text-xs text-ink-mute">{c.meta}</p>}
