@@ -1,9 +1,10 @@
 "use client";
-import { ChefHat, Pencil, Plus, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
+import { Check, ChefHat, Pencil, Plus, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AiAnswer, MealDetail, useAi, type MealRef } from "@/components/meal-detail";
 import { useApp } from "@/components/store";
-import { cx, Empty, Field, Modal, PageHeader, Spinner } from "@/components/ui";
+import { MealThumb } from "@/components/meal-card";
+import { cx, Empty, Field, Modal, Spinner } from "@/components/ui";
 import { FOODSTUFF_SUGGESTIONS } from "@/lib/data/seed";
 import { analyzePantryMatch } from "@/lib/engine/recommendation";
 import type { PantryItem } from "@/lib/types";
@@ -48,17 +49,19 @@ export default function PantryPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Kitchen inventory" title="My kitchen" description="Tick what you have at home. The timetable prefers dishes you can cook without a market run."
-        actions={<>
-          <button onClick={() => setConfirm("resetPantry")} className="btn-ghost"><RotateCcw size={16} /> Reset</button>
-          <button onClick={openAdd} className="btn-primary"><Plus size={16} /> Add foodstuff</button>
-        </>} />
+      <header className="mb-5 flex items-center justify-between gap-3">
+        <div className="min-w-0"><h1 className="truncate text-[22px] font-bold leading-tight sm:text-[28px]">My kitchen</h1><p className="text-xs font-medium text-ink-mute">{available.length} of {state.pantry.length} items in stock</p></div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button onClick={() => setConfirm("resetPantry")} className="grid h-11 w-11 place-items-center rounded-full bg-white shadow-card" aria-label="Reset to common staples" title="Reset to common staples"><RotateCcw size={17} /></button>
+          <button onClick={openAdd} className="btn-primary"><Plus size={16} /> Add<span className="hidden sm:inline"> foodstuff</span></button>
+        </div>
+      </header>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <section>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section className="min-w-0">
           <div className="relative mb-4">
-            <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-mute" />
-            <input className="input pl-10" placeholder="Search your kitchen" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search your kitchen" />
+            <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-mute" />
+            <input className="input pl-11" placeholder="Search your kitchen" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search your kitchen" />
           </div>
           {!state.pantry.length ? (
             <Empty icon={<ChefHat size={22} />} title="Your kitchen is empty" body="Add the foodstuff you have at home, or start from a list of common Nigerian staples." action={<div className="flex gap-2"><button onClick={() => act("resetPantry", {}, { success: "Kitchen stocked with common staples." })} disabled={!!busy} className="btn-outline">Use common staples</button><button onClick={openAdd} className="btn-primary">Add foodstuff</button></div>} />
@@ -67,18 +70,18 @@ export default function PantryPage() {
           ) : (
             <div className="space-y-5">
               {groups.map((g) => (
-                <div key={g} className="card overflow-hidden">
-                  <h2 className="border-b border-line bg-ivory px-4 py-2.5 !font-sans text-xs font-bold uppercase tracking-wider text-ink-mute">{g}</h2>
-                  <ul className="divide-y divide-line">
+                <div key={g}>
+                  <h2 className="mb-2 px-1 text-sm font-bold">{g}</h2>
+                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {filtered.filter((p) => p.category === g).map((p) => (
-                      <li key={p.id} className="flex items-center gap-3 px-4 py-2.5">
-                        <input type="checkbox" checked={p.isAvailable} onChange={() => act("togglePantryItem", { id: p.id }, { optimistic: (st) => ({ ...st, pantry: st.pantry.map((x) => (x.id === p.id ? { ...x, isAvailable: !x.isAvailable } : x)) }) })} className="h-[18px] w-[18px] shrink-0 accent-palm-600" aria-label={`${p.name} in stock`} />
+                      <li key={p.id} className={cx("card flex items-center gap-2.5 py-2 pl-3 pr-1.5", !p.isAvailable && "bg-sand/60 shadow-none")}>
+                        <button role="checkbox" aria-checked={p.isAvailable} onClick={() => act("togglePantryItem", { id: p.id }, { optimistic: (st) => ({ ...st, pantry: st.pantry.map((x) => (x.id === p.id ? { ...x, isAvailable: !x.isAvailable } : x)) }) })} className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 transition", p.isAvailable ? "border-palm-600 bg-palm-600 text-white" : "border-line bg-white hover:border-palm-400")} aria-label={`${p.name} in stock`}>{p.isAvailable && <Check size={14} strokeWidth={3} />}</button>
                         <div className="min-w-0 flex-1">
                           <p className={cx("truncate text-sm font-semibold", !p.isAvailable && "text-ink-mute line-through")}>{p.name}</p>
                           <p className="truncate text-xs text-ink-mute">{p.isAvailable ? p.quantity : "Finished"}</p>
                         </div>
-                        <button onClick={() => setEditing(p)} className="rounded-lg p-2 text-ink-mute hover:bg-sand hover:text-ink" aria-label={`Edit ${p.name}`}><Pencil size={15} /></button>
-                        <button onClick={() => act("deletePantryItem", { id: p.id }, { success: `${p.name} removed.` })} className="rounded-lg p-2 text-ink-mute hover:bg-danger-soft hover:text-danger" aria-label={`Remove ${p.name}`}><Trash2 size={15} /></button>
+                        <button onClick={() => setEditing(p)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-mute hover:bg-sand hover:text-ink" aria-label={`Edit ${p.name}`}><Pencil size={15} /></button>
+                        <button onClick={() => act("deletePantryItem", { id: p.id }, { success: `${p.name} removed.` })} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-mute hover:bg-danger-soft hover:text-danger" aria-label={`Remove ${p.name}`}><Trash2 size={15} /></button>
                       </li>
                     ))}
                   </ul>
@@ -89,22 +92,23 @@ export default function PantryPage() {
           )}
         </section>
 
-        <aside className="space-y-6">
-          <div className="adire rounded-2xl p-5 text-white">
+        <aside className="min-w-0 space-y-4">
+          <div className="adire rounded-[28px] p-5 text-white">
             <p className="eyebrow !text-lime-400">{available.length} item{available.length === 1 ? "" : "s"} in stock</p>
-            <h2 className="mt-1.5 text-xl font-semibold">Plan the week from what you have</h2>
+            <h2 className="mt-1.5 text-xl font-bold">Plan the week from what you have</h2>
             <p className="mt-1.5 text-sm text-white/75">Rebuild the timetable so it leans on your kitchen first.</p>
             <button onClick={() => act("regenerateWeek", {}, { success: "Timetable rebuilt around your kitchen." })} disabled={!!busy || !available.length} className="btn-accent mt-4">{busy === "regenerateWeek" ? <Spinner /> : <Sparkles size={16} />} Design plan from my kitchen</button>
           </div>
 
           <div className="card p-5">
-            <h2 className="text-lg font-semibold">What can I cook now?</h2>
+            <h2 className="text-lg font-bold">What can I cook now?</h2>
             {matches.length ? (
-              <ul className="mt-3 divide-y divide-line">
+              <ul className="mt-3 space-y-1">
                 {matches.map(({ meal, match }) => (
                   <li key={meal.id}>
-                    <button onClick={() => setOpen({ mealName: meal.name })} className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-ivory">
-                      <span className={cx("grid h-9 w-11 shrink-0 place-items-center rounded-lg text-xs font-bold", match.canCookNow ? "bg-palm-50 text-palm-700" : "bg-suya-50 text-suya-700")}>{match.matchPercentage}%</span>
+                    <button onClick={() => setOpen({ mealName: meal.name })} className="flex w-full items-center gap-3 rounded-2xl p-1.5 text-left hover:bg-ivory">
+                      <MealThumb name={meal.name} className="h-12 w-12 shrink-0 rounded-xl" />
+                      <span className={cx("order-last shrink-0 rounded-full px-2.5 py-1 text-xs font-bold", match.canCookNow ? "bg-lime-100 text-palm-800" : "bg-suya-50 text-suya-700")}>{match.matchPercentage}%</span>
                       <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{meal.name}</span><span className="block truncate text-xs text-ink-mute">{match.missingIngredients.length ? `Missing ${match.missingIngredients.slice(0, 2).join(", ")}` : "Ready to cook"}</span></span>
                     </button>
                   </li>
@@ -114,7 +118,7 @@ export default function PantryPage() {
           </div>
 
           <div className="card p-5">
-            <h2 className="text-lg font-semibold">Ask the chef</h2>
+            <h2 className="text-lg font-bold">Ask the chef</h2>
             <p className="mt-1 text-sm text-ink-mute">Get two or three meal ideas using mostly what is in your kitchen.</p>
             <button onClick={() => ai.ask({ kind: "PANTRY", items: available.map((p) => p.name), heritage })} disabled={ai.loading || !available.length} className="btn-outline mt-3">{ai.loading ? <Spinner /> : <ChefHat size={16} />} Suggest meals</button>
             {ai.text && <div className="mt-4"><AiAnswer text={ai.text} live={ai.live} ownKeyFailed={ai.ownKeyFailed} /></div>}

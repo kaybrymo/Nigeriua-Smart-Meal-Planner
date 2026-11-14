@@ -7,6 +7,8 @@ import { effectiveServings, scaleRecipe } from "@/lib/engine/scaler";
 import type { MealSlot } from "@/lib/types";
 import { embed, thumb, videosForDish, youtubeSearch } from "@/lib/videos";
 import { GeminiKeyDialog } from "./gemini-key";
+import { foodPhoto } from "@/lib/food-photos";
+import { MealThumb } from "./meal-card";
 import { useApp } from "./store";
 import { cx, Modal, PERIOD_STYLE, Spinner } from "./ui";
 
@@ -90,6 +92,7 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
   return (
     <Modal open onClose={onClose} wide title={name} subtitle={[period?.label, slot ? ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][slot.dayOfWeek] : null, cat?.category].filter(Boolean).join(" · ") || guide.category}>
       <div className="space-y-5">
+        {foodPhoto(name) && <MealThumb name={name} className="aspect-[21/9] w-full rounded-3xl" />}
         {(cat?.description || sides.length > 0) && (
           <div>
             {cat?.description && <p className="text-sm leading-relaxed text-ink-soft">{cat.description}</p>}
@@ -121,8 +124,8 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
           </div>
         )}
 
-        <div role="tablist" className="flex gap-1 overflow-x-auto rounded-xl bg-sand p-1">
-          {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition", tab === t ? "bg-white text-ink shadow-sm" : "text-ink-mute hover:text-ink")}>{t}</button>)}
+        <div role="tablist" className="no-scrollbar flex gap-1 overflow-x-auto rounded-full bg-sand p-1">
+          {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("flex-1 whitespace-nowrap rounded-full px-3 py-2 text-xs font-semibold transition", tab === t ? "bg-palm-600 text-white" : "text-ink-mute hover:text-ink")}>{t}</button>)}
         </div>
 
         {tab === "Recipe" && (
@@ -147,14 +150,14 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
             <div className="grid gap-6 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <div>
                 <h3 className="mb-2 text-sm font-bold">Ingredients</h3>
-                <ul className="space-y-1.5 text-sm">{scaled.scaledIngredients.map((i, n) => <li key={n} className="flex gap-2"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-suya-500" /><span>{i.scaledText}</span></li>)}</ul>
+                <ul className="space-y-1.5 text-sm">{scaled.scaledIngredients.map((i, n) => <li key={n} className="flex gap-2"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-lime-500" /><span>{i.scaledText}</span></li>)}</ul>
               </div>
               <div>
                 <h3 className="mb-2 text-sm font-bold">Method</h3>
                 <ol className="space-y-3 text-sm">{scaled.scaledSteps.map((s, n) => <li key={n} className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-palm-100 text-xs font-bold text-palm-700">{n + 1}</span><span className="leading-relaxed">{s}</span></li>)}</ol>
               </div>
             </div>
-            <div className="rounded-xl bg-gold-100 p-4 text-sm"><p className="font-bold text-gold-600">Chef&apos;s tip</p><p className="mt-1 leading-relaxed">{guide.chefTips}</p></div>
+            <div className="rounded-2xl bg-lime-100 p-4 text-sm"><p className="font-bold text-palm-800">Chef&apos;s tip</p><p className="mt-1 leading-relaxed">{guide.chefTips}</p></div>
           </div>
         )}
 

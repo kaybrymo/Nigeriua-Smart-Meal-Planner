@@ -3,6 +3,7 @@ import { CalendarPlus, Search, Wand2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { MealDetail, type MealRef } from "@/components/meal-detail";
 import { useApp } from "@/components/store";
+import { MealThumb } from "@/components/meal-card";
 import { cx, Field, Modal, PageHeader, Spinner } from "@/components/ui";
 import { MEAL_SPICE_BLENDS, PROTEIN_PREP_STYLES, SOUPS_AND_STEWS } from "@/lib/data/kitchen-catalog";
 import { alignAccompaniments, type FoodHarmonyResult } from "@/lib/engine/harmonizer";
@@ -52,16 +53,17 @@ export default function ExplorePage() {
     <>
       <PageHeader eyebrow="Discover" title="Food explorer" description="Browse the dishes behind your timetable, set how often each should appear, and find what goes with what." />
 
-      <section className="card mb-7 p-5">
-        <h2 className="flex items-center gap-2 text-lg font-semibold"><Wand2 size={18} className="text-suya-600" /> What goes with it?</h2>
+      <section className="adire mb-7 rounded-[28px] p-5 text-white sm:p-6">
+        <h2 className="flex items-center gap-2 text-lg font-bold"><Wand2 size={18} className="text-lime-400" /> What goes with it?</h2>
+        <p className="mt-1 text-sm text-white/70">Type any food to see the soup, protein and drink that go with it.</p>
         <form onSubmit={(e) => { e.preventDefault(); if (food.trim()) setHarmony(alignAccompaniments(food.trim())); }} className="mt-3 flex flex-wrap gap-2">
-          <input className="input max-w-md flex-1" value={food} onChange={(e) => setFood(e.target.value)} placeholder="Type a food, e.g. Amala, Jollof rice, Beans" aria-label="Food to pair" maxLength={80} />
+          <input className="input max-w-md flex-1 border-transparent" value={food} onChange={(e) => setFood(e.target.value)} placeholder="Type a food, e.g. Amala, Jollof rice, Beans" aria-label="Food to pair" maxLength={80} />
           <button className="btn-accent" disabled={!food.trim()}>Find pairing</button>
         </form>
         {harmony && (
-          <div className="anim-pop mt-5 rounded-2xl bg-ivory p-4">
+          <div className="anim-pop mt-5 rounded-3xl bg-white p-4 text-ink">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div><p className="eyebrow">{harmony.foodCategory}</p><p className="display text-xl font-semibold">{harmony.primaryFood}</p></div>
+              <div><p className="eyebrow">{harmony.foodCategory}</p><p className="text-xl font-bold">{harmony.primaryFood}</p></div>
               <div className="flex gap-2">
                 <button onClick={() => setOpen({ mealName: harmony.primaryFood })} className="btn-outline btn-sm">View recipe</button>
                 <button onClick={() => setAdding(true)} className="btn-primary btn-sm"><CalendarPlus size={14} /> Add to plan</button>
@@ -92,7 +94,9 @@ export default function ExplorePage() {
       {!shown.length ? <p className="card p-8 text-center text-sm text-ink-mute">Nothing matches your search. Try a different word or clear the filter.</p> : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((c) => (
-            <article key={c.key} className="card flex flex-col p-4">
+            <article key={c.key} className="card flex flex-col overflow-hidden p-2.5">
+              {c.prefCategory && <button onClick={() => setOpen({ mealName: c.name, ingredients: c.ingredients })} aria-label={`Open ${c.name}`} className="mb-3 block overflow-hidden rounded-2xl"><MealThumb name={c.name} drink={c.prefCategory === "DRINK"} className="aspect-[16/9] w-full" /></button>}
+              <div className="flex flex-1 flex-col px-1.5 pb-1.5">
               <span className="badge self-start bg-sand text-ink-soft">{c.tag}</span>
               <h3 className="mt-2 text-[15px] font-semibold leading-snug">{c.name}</h3>
               {c.body && <p className="mt-1 line-clamp-3 text-sm text-ink-soft">{c.body}</p>}
@@ -106,6 +110,7 @@ export default function ExplorePage() {
                     {PREF_LEVELS.map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
                   </select>
                 )}
+              </div>
               </div>
             </article>
           ))}
