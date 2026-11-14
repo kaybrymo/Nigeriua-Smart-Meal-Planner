@@ -1,25 +1,15 @@
 "use client";
 import { Check, CupSoda, Lock, RefreshCw, UtensilsCrossed } from "lucide-react";
 import { useState } from "react";
-import { CURATED_VIDEOS } from "@/lib/data/videos";
+import { foodPhoto } from "@/lib/food-photos";
 import type { MealSlot } from "@/lib/types";
 import { cx, PERIOD_STYLE, Spinner } from "./ui";
 
 export const PERIOD_ORDER = ["BREAKFAST", "LUNCH", "DINNER", "DRINK"];
 export const todayIndex = () => (new Date().getDay() + 6) % 7;
 
-/**
- * A photo for a dish, taken from the cooking video matched to it. Only a direct keyword match counts,
- * so a dish never shows a picture of a different meal; everything else gets a neutral tile.
- */
-export function mealImage(name: string): string | null {
-  const lower = name.toLowerCase();
-  const v = CURATED_VIDEOS.find((x) => x.matchingKeywords.some((k) => lower.includes(k)));
-  return v ? `https://img.youtube.com/vi/${v.videoId}/mqdefault.jpg` : null;
-}
-
 export function MealThumb({ name, drink = false, className }: { name: string; drink?: boolean; className?: string }) {
-  const src = drink ? null : mealImage(name);
+  const src = foodPhoto(name)?.src ?? null;
   const [failed, setFailed] = useState(false);
   if (src && !failed) {
     // eslint-disable-next-line @next/next/no-img-element

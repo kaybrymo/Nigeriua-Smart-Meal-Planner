@@ -5,7 +5,7 @@ import { alignAccompaniments, getPreparationGuide } from "@/lib/engine/harmonize
 import { analyzePantryMatch } from "@/lib/engine/recommendation";
 import { effectiveServings, scaleRecipe } from "@/lib/engine/scaler";
 import type { MealSlot } from "@/lib/types";
-import { embed, findBestVideoForDish, thumb } from "@/lib/videos";
+import { embed, thumb, videosForDish, youtubeSearch } from "@/lib/videos";
 import { GeminiKeyDialog } from "./gemini-key";
 import { useApp } from "./store";
 import { cx, Modal, PERIOD_STYLE, Spinner } from "./ui";
@@ -59,10 +59,10 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
   const { state, catalog, act, busy } = useApp();
   const [tab, setTab] = useState<(typeof TABS)[number]>("Recipe");
   const [servings, setServings] = useState<number | null>(null);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState<string | null>(null);
   const ai = useAi();
   const key = meal?.slot?.id ?? meal?.mealName;
-  useEffect(() => { setTab("Recipe"); setServings(null); setPlaying(false); ai.clear(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [key]);
+  useEffect(() => { setTab("Recipe"); setServings(null); setPlaying(null); ai.clear(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [key]);
 
   const slot = meal?.slot ? state.slots.find((s) => s.id === meal.slot!.id) ?? meal.slot : undefined;
   const name = slot?.mealName ?? meal?.mealName ?? "";
@@ -76,10 +76,10 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
   const guide = useMemo(() => (name ? getPreparationGuide(name, ingredients) : null), [name, ingredients]);
   const scaled = useMemo(() => (guide ? scaleRecipe(guide, h?.adultCount ?? 2, h?.childrenCount ?? 2, target) : null), [guide, h, target]);
   const harmony = useMemo(() => (name ? alignAccompaniments(name) : null), [name]);
-  const video = useMemo(() => (name ? findBestVideoForDish(name) : null), [name]);
+  const videos = useMemo(() => (name ? videosForDish(name) : []), [name]);
   const pantry = useMemo(() => (name && ingredients ? analyzePantryMatch(name, cat?.category ?? "", ingredients, state.pantry) : null), [name, ingredients, cat, state.pantry]);
 
-  if (!meal || !guide || !scaled || !harmony || !video) return null;
+  if (!meal || !guide || !scaled || !harmony) return null;
   const period = slot ? PERIOD_STYLE[slot.mealPeriod] : null;
   const sides = slot ? [slot.proteinName, slot.soupName, slot.swallowName].filter(Boolean) : [];
   const slotAct = async (type: string, success: string, close = false) => {
@@ -182,20 +182,27 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
         )}
 
         {tab === "Video" && (
-          <div className="space-y-3">
-            <div className="relative aspect-video overflow-hidden rounded-2xl bg-ink">
-              {playing ? (
-                <iframe src={`${embed(video)}&autoplay=1`} title={video.title} allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="absolute inset-0 h-full w-full" />
-              ) : (
-                <button onClick={() => setPlaying(true)} className="group absolute inset-0" aria-label={`Play ${video.title}`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={thumb(video)} alt="" className="h-full w-full object-cover opacity-80 transition group-hover:opacity-100" />
-                  <span className="absolute inset-0 grid place-items-center"><span className="grid h-16 w-16 place-items-center rounded-full bg-white/95 text-suya-600 shadow-pop transition group-hover:scale-105"><Play size={26} fill="currentColor" /></span></span>
-                </button>
-              )}
+          <div className="space-y-5">
+            {videos.map((video) => (
+              <div key={video.id} className="space-y-2.5">
+                <div className="relative aspect-video overflow-hidden rounded-2xl bg-ink">
+                  {playing === video.id ? (
+                    <iframe src={`${embed(video)}&autoplay=1`} title={video.title} allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="absolute inset-0 h-full w-full" />
+                  ) : (
+                    <button onClick={() => setPlaying(video.id)} className="group absolute inset-0" aria-label={`Play ${video.title}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={thumb(video)} alt="" className="h-full w-full object-cover opacity-80 transition group-hover:opacity-100" />
+                      <span className="absolute inset-0 grid place-items-center"><span className="grid h-16 w-16 place-items-center rounded-full bg-white/95 text-palm-700 shadow-pop transition group-hover:scale-105"><Play size={26} fill="currentColor" /></span></span>
+                    </button>
+                  )}
+                </div>
+                <div><p className="eyebrow">How to make {video.dish}</p><p className="mt-0.5 text-sm font-semibold">{video.title}</p><p className="text-xs text-ink-mute">{video.channel} on YouTube</p></div>
+              </div>
+            ))}
+            <div className="rounded-2xl bg-ivory p-4 text-sm">
+              <p className="text-ink-soft">{videos.length ? "Want another cook's version?" : `We have not picked a video for ${name} yet, so nothing unrelated is shown here.`}</p>
+              <a href={youtubeSearch(name.replace(/\+/g, "and"))} target="_blank" rel="noopener noreferrer" className="btn-outline btn-sm mt-3"><Play size={13} /> Search YouTube for this dish</a>
             </div>
-            <div><p className="text-sm font-semibold">{video.title}</p><p className="text-xs text-ink-mute">{video.cookName} · {video.channelName} · {video.duration}</p></div>
-            <p className="rounded-xl bg-ivory p-3 text-sm text-ink-soft">{video.chefTip}</p>
           </div>
         )}
       </div>
