@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Meal Planner", statusBarStyle: "default" },
 };
-export const viewport: Viewport = { themeColor: "#1e6f42", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#1f4a33", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

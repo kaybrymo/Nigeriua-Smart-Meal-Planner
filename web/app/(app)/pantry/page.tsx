@@ -91,10 +91,10 @@ export default function PantryPage() {
 
         <aside className="space-y-6">
           <div className="adire rounded-2xl p-5 text-white">
-            <p className="eyebrow !text-gold-400">{available.length} item{available.length === 1 ? "" : "s"} in stock</p>
+            <p className="eyebrow !text-lime-400">{available.length} item{available.length === 1 ? "" : "s"} in stock</p>
             <h2 className="mt-1.5 text-xl font-semibold">Plan the week from what you have</h2>
             <p className="mt-1.5 text-sm text-white/75">Rebuild the timetable so it leans on your kitchen first.</p>
-            <button onClick={() => act("regenerateWeek", {}, { success: "Timetable rebuilt around your kitchen." })} disabled={!!busy || !available.length} className="btn mt-4 bg-white text-palm-800 hover:bg-gold-100">{busy === "regenerateWeek" ? <Spinner /> : <Sparkles size={16} />} Design plan from my kitchen</button>
+            <button onClick={() => act("regenerateWeek", {}, { success: "Timetable rebuilt around your kitchen." })} disabled={!!busy || !available.length} className="btn-accent mt-4">{busy === "regenerateWeek" ? <Spinner /> : <Sparkles size={16} />} Design plan from my kitchen</button>
           </div>
 
           <div className="card p-5">

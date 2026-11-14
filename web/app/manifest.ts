@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Weekly Nigerian meal timetables, kitchen inventory and shopping lists.",
     start_url: "/home",
     display: "standalone",
-    background_color: "#faf8f5",
-    theme_color: "#1e6f42",
+    background_color: "#f3f1e8",
+    theme_color: "#1f4a33",
     icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
   };
 }

@@ -8,13 +8,12 @@ export function Logo({ light = false, size = 36 }: { light?: boolean; size?: num
   return (
     <span className="inline-flex items-center gap-2.5">
       <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
-        <rect width="64" height="64" rx="16" fill={light ? "#faf8f5" : "#1e6f42"} />
-        <circle cx="32" cy="34" r="17" fill="none" stroke={light ? "#d97706" : "#fbbf24"} strokeWidth="3.5" />
-        <circle cx="32" cy="34" r="9" fill={light ? "#1e6f42" : "#faf8f5"} />
-        <path d="M32 8c5 4 6 9 0 13c-6-4-5-9 0-13z" fill="#e67e22" />
+        <rect width="64" height="64" rx="20" fill={light ? "#c8ee55" : "#1f4a33"} />
+        <circle cx="32" cy="34" r="16" fill="none" stroke={light ? "#1f4a33" : "#c8ee55"} strokeWidth="4" />
+        <circle cx="32" cy="34" r="7" fill={light ? "#1f4a33" : "#c8ee55"} />
       </svg>
       <span className={cx("leading-tight", light ? "text-white" : "text-ink")}>
-        <span className="display block text-[17px] font-semibold">Smart Meal Planner</span>
+        <span className="block text-[16px] font-bold tracking-tight">Smart Meal Planner</span>
         <span className={cx("block text-[10px] font-bold uppercase tracking-[0.18em]", light ? "text-white/70" : "text-ink-mute")}>Nigerian kitchen</span>
       </span>
     </span>
@@ -70,7 +69,7 @@ export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?:
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
-        <h1 className="text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">{title}</h1>
+        <h1 className="text-[26px] font-bold leading-tight text-ink sm:text-[32px]">{title}</h1>
         {description && <p className="mt-1.5 max-w-2xl text-sm text-ink-soft">{description}</p>}
       </div>
       {actions && <div className="no-print flex flex-wrap items-center gap-2">{actions}</div>}
@@ -97,7 +96,7 @@ export function Stat({ label, value, tone = "palm", icon }: { label: string; val
   const tones = { palm: "bg-palm-50 text-palm-700", suya: "bg-suya-50 text-suya-700", gold: "bg-gold-100 text-gold-600", ink: "bg-sand text-ink-soft" };
   return (
     <div className="card flex items-center gap-3.5 p-4">
-      {icon && <span className={cx("grid h-11 w-11 shrink-0 place-items-center rounded-xl", tones[tone])}>{icon}</span>}
+      {icon && <span className={cx("grid h-11 w-11 shrink-0 place-items-center rounded-2xl", tones[tone])}>{icon}</span>}
       <div className="min-w-0">
         <p className="truncate text-xs font-semibold text-ink-mute">{label}</p>
         <p className="display truncate text-2xl font-semibold text-ink">{value}</p>

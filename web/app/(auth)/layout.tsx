@@ -14,8 +14,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <aside className="adire relative hidden flex-col justify-between overflow-hidden p-12 text-white lg:flex">
         <Logo light />
         <div className="max-w-md">
-          <p className="eyebrow !text-gold-400">Nigerian household meal planning</p>
-          <h1 className="mt-3 text-[44px] font-semibold leading-[1.05]">What are we eating this week? Sorted.</h1>
+          <p className="eyebrow !text-lime-400">Nigerian household meal planning</p>
+          <h1 className="serif mt-3 text-[46px] font-medium leading-[1.05]">What are we eating this week? Sorted.</h1>
           <ul className="mt-9 space-y-5">
             {POINTS.map(({ icon: Icon, title, body }) => (
               <li key={title} className="flex gap-4">

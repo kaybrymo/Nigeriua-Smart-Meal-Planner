@@ -1,5 +1,5 @@
 "use client";
-import { Bell, BookOpen, CalendarDays, ChefHat, History, Home, LogOut, Menu, Refrigerator, Settings2, ShieldCheck, ShoppingBasket, Store, Truck, Tv, UserRound, X } from "lucide-react";
+import { Search, Sparkles, Bell, BookOpen, CalendarDays, ChefHat, History, Home, LogOut, Menu, Refrigerator, Settings2, ShieldCheck, ShoppingBasket, Store, Truck, Tv, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -24,17 +24,19 @@ const MARKET: Item[] = [
   { href: "/orders", label: "My orders", icon: Truck },
   { href: "/vendor", label: "Vendor dashboard", icon: ChefHat },
 ];
-const MOBILE: Item[] = [PLAN[0], PLAN[1], PLAN[2], PLAN[3]];
+// Bottom bar on phones: two links, the kitchen as the centre action, two links.
+const MOBILE_LEFT: Item[] = [{ href: "/home", label: "Today", icon: Home }, { href: "/explore", label: "Explore", icon: Search }];
+const MOBILE_RIGHT: Item[] = [{ href: "/plan", label: "Plan", icon: CalendarDays }, { href: "/shopping", label: "Shop", icon: ShoppingBasket }];
 
 function NavLink({ item, active, badge, onClick }: { item: Item; active: boolean; badge?: number; onClick?: () => void }) {
   const Icon = item.icon;
   return (
     <Link href={item.href} onClick={onClick} aria-current={active ? "page" : undefined}
-      className={cx("group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition",
-        active ? "bg-palm-600 text-white shadow-sm" : "text-ink-soft hover:bg-sand hover:text-ink")}>
-      <Icon size={18} className={active ? "" : "text-ink-mute group-hover:text-palm-600"} />
+      className={cx("group flex items-center gap-3 rounded-full px-4 py-2.5 text-sm font-semibold transition",
+        active ? "bg-palm-600 text-white" : "text-ink-soft hover:bg-sand hover:text-ink")}>
+      <Icon size={18} className={active ? "text-lime-400" : "text-ink-mute group-hover:text-palm-600"} />
       <span className="flex-1">{item.label}</span>
-      {!!badge && <span className={cx("rounded-full px-1.5 text-[11px] font-bold", active ? "bg-white/25" : "bg-suya-600 text-white")}>{badge > 99 ? "99+" : badge}</span>}
+      {!!badge && <span className={cx("rounded-full px-1.5 text-[11px] font-bold", active ? "bg-lime-400 text-palm-900" : "bg-suya-600 text-white")}>{badge > 99 ? "99+" : badge}</span>}
     </Link>
   );
 }
@@ -48,7 +50,7 @@ function NavBody({ onNavigate }: { onNavigate?: () => void }) {
   const is = (href: string) => pathname === href || pathname.startsWith(href + "/");
   const group = (title: string, items: Item[], badges: Record<string, number> = {}) => (
     <div>
-      <p className="eyebrow mb-1.5 px-3">{title}</p>
+      <p className="eyebrow mb-1.5 px-4">{title}</p>
       <div className="space-y-0.5">{items.map((i) => <NavLink key={i.href} item={i} active={is(i.href)} badge={badges[i.href]} onClick={onNavigate} />)}</div>
     </div>
   );
@@ -70,8 +72,8 @@ function UserCard() {
   const { state } = useApp();
   const initials = state.user.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <div className="border-t border-line p-3">
-      <div className="flex items-center gap-3 rounded-xl bg-sand px-3 py-2.5">
+    <div className="p-3">
+      <div className="flex items-center gap-3 rounded-full bg-sand py-2 pl-2 pr-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-palm-600 text-xs font-bold text-white">{initials}</span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-ink">{state.user.name}</p>
@@ -91,24 +93,34 @@ export function Shell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const unread = state.notifications.filter((n) => !n.isRead).length;
   useEffect(() => setOpen(false), [pathname]);
+  const initials = state.user.name.split(" ").map((x) => x[0]).slice(0, 2).join("").toUpperCase();
+  const tab = ({ href, label, icon: Icon }: Item) => {
+    const active = pathname === href;
+    return (
+      <Link key={href} href={href} aria-current={active ? "page" : undefined} aria-label={label}
+        className={cx("flex h-11 items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold transition", active ? "bg-palm-600 px-4 text-white" : "w-11 text-ink-soft hover:bg-sand")}>
+        <Icon size={19} className={active ? "text-lime-400" : ""} />{active && label}
+      </Link>
+    );
+  };
 
   return (
-    <div className="min-h-dvh lg:pl-[272px]">
-      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-[272px] flex-col border-r border-line bg-white lg:flex">
-        <div className="border-b border-line px-5 py-4"><Link href="/home"><Logo /></Link></div>
+    <div className="min-h-dvh lg:pl-[284px]">
+      <aside className="no-print fixed inset-y-3 left-3 z-30 hidden w-[260px] flex-col overflow-hidden rounded-[28px] bg-white shadow-card lg:flex">
+        <div className="px-5 pb-1 pt-5"><Link href="/home"><Logo /></Link></div>
         <NavBody />
         <UserCard />
       </aside>
 
-      <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-line bg-white/90 px-4 py-3 backdrop-blur lg:hidden">
-        <Link href="/home"><Logo size={32} /></Link>
-        <div className="flex items-center gap-1">
-          <Link href="/notifications" className="relative rounded-xl p-2.5 text-ink-soft hover:bg-sand" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>
-            <Bell size={20} />
-            {!!unread && <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-suya-600 ring-2 ring-white" />}
-          </Link>
-          <button onClick={() => setOpen(true)} className="rounded-xl p-2.5 text-ink-soft hover:bg-sand" aria-label="Open menu"><Menu size={20} /></button>
-        </div>
+      <header className="no-print flex items-center justify-between px-4 pt-4 lg:hidden">
+        <Link href="/profile" className="flex min-w-0 items-center gap-2.5" aria-label="Profile and preferences">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-palm-600 text-xs font-bold text-lime-300">{initials}</span>
+          <span className="min-w-0 leading-tight"><span className="block truncate text-sm font-semibold">{state.household?.name ?? state.user.name}</span><span className="block truncate text-[11px] text-ink-mute">Smart Meal Planner</span></span>
+        </Link>
+        <button onClick={() => setOpen(true)} className="relative grid h-11 w-11 place-items-center rounded-full bg-white text-ink shadow-card" aria-label={`Open menu${unread ? `, ${unread} unread notifications` : ""}`}>
+          <Menu size={18} />
+          {!!unread && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-suya-600 ring-2 ring-white" />}
+        </button>
       </header>
 
       {open && (
@@ -116,7 +128,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="anim-fade absolute inset-0 bg-palm-900/50" onClick={() => setOpen(false)} />
           <div className="anim-pop absolute inset-y-0 right-0 flex w-[86%] max-w-[320px] flex-col bg-white shadow-pop">
             <div className="flex items-center justify-between border-b border-line px-5 py-4">
-              <span className="display text-lg font-semibold">Menu</span>
+              <span className="text-lg font-bold">Menu</span>
               <button onClick={() => setOpen(false)} className="rounded-full p-2 text-ink-soft hover:bg-sand" aria-label="Close menu"><X size={18} /></button>
             </div>
             <NavBody onNavigate={() => setOpen(false)} />
@@ -125,18 +137,15 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-[1180px] px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-14 lg:pt-10">{children}</main>
+      <main className="mx-auto w-full min-w-0 max-w-[1180px] overflow-x-clip px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-14 lg:pt-10">{children}</main>
 
-      <nav className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Quick">
-        {MOBILE.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href;
-          return (
-            <Link key={href} href={href} aria-current={active ? "page" : undefined} className={cx("flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold", active ? "text-palm-600" : "text-ink-mute")}>
-              <span className={cx("grid h-8 w-14 place-items-center rounded-full transition", active && "bg-palm-100")}><Icon size={19} /></span>
-              {label.replace("Weekly plan", "Plan").replace("My kitchen", "Kitchen").replace("Shopping list", "Shopping")}
-            </Link>
-          );
-        })}
+      <nav className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden" aria-label="Quick">
+        <div className="pointer-events-auto flex w-full max-w-[380px] items-center justify-between rounded-full bg-white p-1.5 shadow-pop">
+          {MOBILE_LEFT.map(tab)}
+          <Link href="/pantry" aria-current={pathname === "/pantry" ? "page" : undefined} aria-label="My kitchen and AI chef"
+            className={cx("grid h-12 w-12 shrink-0 place-items-center rounded-full transition", pathname === "/pantry" ? "bg-lime-400 text-palm-900" : "bg-palm-700 text-lime-400 hover:bg-palm-800")}><Sparkles size={20} /></Link>
+          {MOBILE_RIGHT.map(tab)}
+        </div>
       </nav>
     </div>
   );
