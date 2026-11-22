@@ -1,5 +1,6 @@
 import "server-only";
 import type { Db } from "../db";
+import { enabledProviders, ensureReferralCode, rewardSettings } from "./wallet";
 import type { AppState, Catalog, Household, InventoryItem, Order, OrderItem, SessionUser, Vendor, WeeklyPlan } from "../types";
 
 export async function loadCatalog(d: Db): Promise<Catalog> {
@@ -44,11 +45,19 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
     d.q("SELECT id, name, category, quantity, is_available, created_at FROM pantry_items WHERE user_id = $1 ORDER BY category, name", [user.id]),
     d.q("SELECT * FROM meal_history WHERE user_id = $1 ORDER BY created_at DESC LIMIT 150", [user.id]),
     d.q("SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 80", [user.id]),
-    d.q<Omit<Order, "items">>("SELECT * FROM shopping_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 60", [user.id]),
+    d.q<Omit<Order, "items">>("SELECT *, paid_kobo::float8 AS paid_kobo FROM shopping_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 60", [user.id]),
     resolveVendor(d, user, actingVendorId),
   ]);
   const own = await d.one<{ has: boolean }>("SELECT gemini_key_enc IS NOT NULL AS has FROM users WHERE id = $1", [user.id]);
   const ai = { ownKey: !!own?.has, sharedKey: !!process.env.GEMINI_API_KEY };
+  const [bal, transactions, referralCode, referrals, rewards] = await Promise.all([
+    d.one<{ balance: number }>("SELECT wallet_kobo::float8 AS balance FROM users WHERE id = $1", [user.id]),
+    d.q("SELECT id, type, amount_kobo::float8 AS amount_kobo, balance_after_kobo::float8 AS balance_after_kobo, description, related_order_id, created_at FROM wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 60", [user.id]),
+    ensureReferralCode(d, user.id),
+    d.q("SELECT u.name, r.status, r.referrer_reward_kobo::float8 AS reward_kobo, r.created_at FROM referrals r JOIN users u ON u.id = r.referred_id WHERE r.referrer_id = $1 ORDER BY r.created_at DESC LIMIT 100", [user.id]),
+    rewardSettings(d),
+  ]);
+  const wallet = { balanceKobo: bal?.balance ?? 0, transactions, providers: enabledProviders(), referralCode, referrals, rewards };
   const [slots, shopping, orders, inventory, vendorOrderRows] = await Promise.all([
     plan ? d.q("SELECT * FROM meal_slots WHERE plan_id = $1 ORDER BY day_of_week", [plan.id]) : [],
     plan ? d.q("SELECT * FROM shopping_list_items WHERE plan_id = $1 ORDER BY category, item_name", [plan.id]) : [],
@@ -56,8 +65,8 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
     vendor ? d.q<InventoryItem>("SELECT * FROM vendor_inventory WHERE vendor_id = $1 ORDER BY category, product_name", [vendor.id]) : [],
     vendor
       ? isDemoTester(user, vendor)
-        ? d.q<Omit<Order, "items">>("SELECT * FROM shopping_requests WHERE vendor_id = $1 AND user_id = $2 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id, user.id])
-        : d.q<Omit<Order, "items">>("SELECT * FROM shopping_requests WHERE vendor_id = $1 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id])
+        ? d.q<Omit<Order, "items">>("SELECT *, paid_kobo::float8 AS paid_kobo FROM shopping_requests WHERE vendor_id = $1 AND user_id = $2 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id, user.id])
+        : d.q<Omit<Order, "items">>("SELECT *, paid_kobo::float8 AS paid_kobo FROM shopping_requests WHERE vendor_id = $1 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id])
       : [],
   ]);
   const vendorOrders = await withItems(d, vendorOrderRows);
@@ -76,7 +85,7 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
   }
 
   return {
-    ai, user, household, plan, vendor, inventory, orders, vendorOrders, admin,
+    ai, wallet, user, household, plan, vendor, inventory, orders, vendorOrders, admin,
     preferences, exclusions, slots, shopping, pantry, history, notifications,
   } as unknown as AppState;
 }

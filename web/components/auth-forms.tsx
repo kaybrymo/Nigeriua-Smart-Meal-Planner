@@ -1,5 +1,5 @@
 "use client";
-import { AlertCircle, Check, Eye, EyeOff, Lock, Mail, User } from "lucide-react";
+import { AlertCircle, Check, Eye, EyeOff, Gift, Lock, Mail, User } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { loginAction, signupAction, type AuthState } from "@/app/(auth)/actions";
@@ -75,7 +75,7 @@ export function LoginForm({ next }: { next?: string }) {
   );
 }
 
-export function SignupForm() {
+export function SignupForm({ referral = "" }: { referral?: string }) {
   const [state, action, pending] = useActionState<AuthState, FormData>(signupAction, {});
   const [pw, setPw] = useState("");
   const rules = [
@@ -102,6 +102,15 @@ export function SignupForm() {
           </ul>
         </div>
         <PasswordInput name="confirm" label="Confirm password" autoComplete="new-password" error={state.fields?.confirm} />
+        <div>
+          <label htmlFor="ref" className="label">Referral code <span className="font-normal text-ink-mute">(optional)</span></label>
+          <div className="relative">
+            <Gift size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-mute" />
+            <input id="ref" name="ref" autoComplete="off" autoCapitalize="characters" maxLength={12} defaultValue={state.values?.ref ?? referral} placeholder="e.g. K7M2QXB"
+              aria-invalid={!!state.fields?.ref} aria-describedby={state.fields?.ref ? "ref-error" : undefined} className={cx("input pl-10 font-mono uppercase tracking-widest", state.fields?.ref && "input-error")} />
+          </div>
+          {state.fields?.ref ? <p id="ref-error" role="alert" className="mt-1.5 text-xs font-medium text-danger">{state.fields.ref}</p> : <p className="mt-1.5 text-xs text-ink-mute">Got a code from a friend? You both earn a wallet reward.</p>}
+        </div>
         <div>
           <label className="flex items-start gap-2.5 text-sm text-ink-soft">
             <input type="checkbox" name="terms" className="mt-0.5 h-4 w-4 rounded border-line accent-palm-600" />

@@ -49,12 +49,15 @@ export type Order = {
   vendorPhone: string; pickupLocation: string; dispatchName: string; dispatchPhone: string; dispatchReference: string;
   finalTotal: number; isDemo: boolean; createdAt: string; updatedAt: string; acceptedAt: string | null; readyAt: string | null;
   completedAt: string | null; items: OrderItem[];
+  /** UNPAID, PAID (held until the order is completed), PAID_OUT (released to the vendor) or REFUNDED. */
+  paymentStatus: string; paidKobo: number;
 };
 export type Notification = {
   id: string; type: string; title: string; message: string; relatedOrderId: string | null; vendorName: string | null;
   vendorPhone: string | null; pickupLocation: string | null; dispatchName: string | null; dispatchPhone: string | null;
   dispatchReference: string | null; orderStatus: string | null; isRead: boolean; createdAt: string;
 };
+export type WalletTransaction = { id: string; type: string; amountKobo: number; balanceAfterKobo: number; description: string; relatedOrderId: string | null; createdAt: string };
 export type SessionUser = { id: string; email: string; name: string; role: "user" | "admin"; onboarded: boolean };
 
 export type VendorMatch = {
@@ -69,6 +72,15 @@ export type AppState = {
   user: SessionUser;
   /** AI chef availability: the user's own Gemini key and the shared one set by the site owner. */
   ai: { ownKey: boolean; sharedKey: boolean };
+  wallet: {
+    balanceKobo: number;
+    transactions: WalletTransaction[];
+    /** Payment gateways the site owner has switched on. Empty means top-ups are not available yet. */
+    providers: ("paystack" | "flutterwave")[];
+    referralCode: string;
+    referrals: { name: string; status: string; rewardKobo: number; createdAt: string }[];
+    rewards: { referrerRewardKobo: number; friendRewardKobo: number; minTopupKobo: number };
+  };
   household: Household | null;
   preferences: Preference[];
   exclusions: Exclusion[];

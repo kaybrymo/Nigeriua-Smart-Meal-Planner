@@ -1,5 +1,5 @@
 "use client";
-import { CheckCircle2, Database, Sparkles, XCircle } from "lucide-react";
+import { CheckCircle2, CreditCard, Database, Gift, Sparkles, XCircle } from "lucide-react";
 import { useState } from "react";
 import { useApp } from "@/components/store";
 import { Empty, PageHeader, Spinner } from "@/components/ui";
@@ -7,7 +7,9 @@ import { Empty, PageHeader, Spinner } from "@/components/ui";
 type Ai = { configured: boolean; connected: boolean; latencyMs?: number; model: string };
 
 export default function ConfigPage() {
-  const { state, catalog, toast } = useApp();
+  const { state, catalog, toast, act, busy } = useApp();
+  const r = state.wallet.rewards;
+  const [rw, setRw] = useState({ referrerReward: String(r.referrerRewardKobo / 100), friendReward: String(r.friendRewardKobo / 100), minTopup: String(r.minTopupKobo / 100) });
   const [ai, setAi] = useState<Ai | null>(null);
   const [testing, setTesting] = useState(false);
   if (state.user.role !== "admin") return <Empty title="Administrators only" body="Your account does not have access to this page." />;
@@ -25,6 +27,26 @@ export default function ConfigPage() {
     <>
       <PageHeader eyebrow="Administration" title="System status" description="The services this app depends on. Keys are set as environment variables on the server and are never shown here." />
       <div className="grid gap-6 lg:grid-cols-2">
+        <section className="card p-5">
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><CreditCard size={18} className="text-palm-600" /> Payments</h2>
+          <ul className="mt-3 space-y-2 text-sm">
+            {(["paystack", "flutterwave"] as const).map((p) => {
+              const on = state.wallet.providers.includes(p);
+              return <li key={p} className="flex items-center gap-2">{on ? <CheckCircle2 size={16} className="text-palm-600" /> : <XCircle size={16} className="text-ink-mute" />}<span className="font-semibold">{p === "paystack" ? "Paystack" : "Flutterwave"}</span><span className="text-ink-mute">{on ? "switched on" : `not set up (add ${p === "paystack" ? "PAYSTACK_SECRET_KEY" : "FLUTTERWAVE_SECRET_KEY"})`}</span></li>;
+            })}
+          </ul>
+          <p className="mt-4 text-xs leading-relaxed text-ink-mute">Set each gateway&apos;s webhook address to <span className="font-mono">/api/payments/webhook</span> on this site so wallets are credited even if a customer closes the page. Flutterwave also needs FLUTTERWAVE_WEBHOOK_HASH set to the secret hash you choose in its dashboard.</p>
+        </section>
+        <section className="card p-5">
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><Gift size={18} className="text-suya-600" /> Referral rewards</h2>
+          <p className="mt-1 text-sm text-ink-soft">Rewards are paid from your own funds into users&apos; wallets, so set amounts you are happy to give away.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            {([["referrerReward", "Inviter gets (₦)"], ["friendReward", "Friend gets (₦)"], ["minTopup", "First top-up of at least (₦)"]] as const).map(([k, label]) => (
+              <label key={k} className="block"><span className="label">{label}</span><input className="input" inputMode="numeric" value={rw[k]} onChange={(e) => setRw({ ...rw, [k]: e.target.value.replace(/[^\d]/g, "") })} /></label>
+            ))}
+          </div>
+          <button onClick={() => act("saveRewardSettings", { referrerReward: Number(rw.referrerReward), friendReward: Number(rw.friendReward), minTopup: Number(rw.minTopup) }, { success: "Referral rewards saved." })} disabled={!!busy} className="btn-primary mt-4">Save rewards</button>
+        </section>
         <section className="card p-5">
           <h2 className="flex items-center gap-2 text-lg font-semibold"><Database size={18} className="text-palm-600" /> Database (Neon Postgres)</h2>
           <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-palm-700"><CheckCircle2 size={16} /> Connected</p>

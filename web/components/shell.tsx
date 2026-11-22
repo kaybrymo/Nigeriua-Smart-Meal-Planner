@@ -1,5 +1,5 @@
 "use client";
-import { Search, Sparkles, Bell, BookOpen, CalendarDays, ChefHat, History, Home, LogOut, Menu, Refrigerator, Settings2, ShieldCheck, ShoppingBasket, Store, Truck, Tv, UserRound, X } from "lucide-react";
+import { Wallet, Search, Sparkles, Bell, BookOpen, CalendarDays, ChefHat, History, Home, LogOut, Menu, Refrigerator, Settings2, ShieldCheck, ShoppingBasket, Store, Truck, Tv, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -60,6 +60,7 @@ function NavBody({ onNavigate }: { onNavigate?: () => void }) {
       {group("Discover", DISCOVER)}
       {group("Market", MARKET, { "/orders": openOrders, "/vendor": vendorPending })}
       {group("Account", [
+        { href: "/wallet", label: "Wallet & rewards", icon: Wallet },
         { href: "/notifications", label: "Notifications", icon: Bell },
         { href: "/profile", label: "Profile & preferences", icon: UserRound },
         ...(state.user.role === "admin" ? [{ href: "/admin", label: "Admin", icon: ShieldCheck }, { href: "/admin/config", label: "System status", icon: Settings2 }] : []),

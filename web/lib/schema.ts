@@ -160,4 +160,32 @@ CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, cre
 /** Additive changes for databases created by an earlier version. Idempotent; runs on every cold start. */
 export const MIGRATIONS_SQL = `
 ALTER TABLE users ADD COLUMN IF NOT EXISTS gemini_key_enc text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS wallet_kobo bigint NOT NULL DEFAULT 0 CHECK (wallet_kobo >= 0);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code text;
+CREATE UNIQUE INDEX IF NOT EXISTS users_referral_code_idx ON users (referral_code);
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type text NOT NULL, amount_kobo bigint NOT NULL, balance_after_kobo bigint NOT NULL DEFAULT 0,
+  reference text UNIQUE, description text NOT NULL DEFAULT '', related_order_id text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS wallet_transactions_user_idx ON wallet_transactions (user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS payments (
+  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reference text NOT NULL UNIQUE, amount_kobo bigint NOT NULL CHECK (amount_kobo > 0),
+  status text NOT NULL DEFAULT 'PENDING', purpose text NOT NULL DEFAULT 'TOPUP',
+  created_at timestamptz NOT NULL DEFAULT now(), paid_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS payments_user_idx ON payments (user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS referrals (
+  id text PRIMARY KEY, referrer_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  referred_id text NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'PENDING', referrer_reward_kobo bigint NOT NULL DEFAULT 0, friend_reward_kobo bigint NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(), rewarded_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS referrals_referrer_idx ON referrals (referrer_id);
+CREATE TABLE IF NOT EXISTS app_settings (key text PRIMARY KEY, value text NOT NULL);
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'paystack';
+ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'UNPAID';
+ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS paid_kobo bigint NOT NULL DEFAULT 0;
 `;

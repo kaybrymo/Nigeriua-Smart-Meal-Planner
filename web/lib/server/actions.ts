@@ -8,6 +8,7 @@ import { seedDemoVendors } from "../seed";
 import { DAY_NAMES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type SessionUser, type ShoppingItem, type Vendor } from "../types";
 import { askGemini, encryptSecret } from "./gemini";
 import { isDemoTester, loadCatalog, resolveVendor } from "./state";
+import { InsufficientFunds, moveMoney, nairaText, toKobo } from "./wallet";
 
 export class ActionError extends Error {}
 const fail = (msg: string): never => { throw new ActionError(msg); };
@@ -198,6 +199,26 @@ const HOUSEHOLD_FIELDS = (p: P) => ({
 });
 
 // ---------- handlers ----------
+/**
+ * Money that follows an order's status: a paid order's money is released to the vendor when the order
+ * is completed, and returned to the shopper when the vendor declines it. Each step runs at most once.
+ */
+async function settleOrderMoney(d: Db, orderId: string, status: string): Promise<void> {
+  const o = await d.one<{ userId: string; paidKobo: number; paymentStatus: string; vendorBusinessName: string; vendorUserId: string | null }>(
+    "SELECT r.user_id, r.paid_kobo::float8 AS paid_kobo, r.payment_status, r.vendor_business_name, v.user_id AS vendor_user_id FROM shopping_requests r JOIN vendors v ON v.id = r.vendor_id WHERE r.id = $1", [orderId]);
+  if (!o || o.paymentStatus !== "PAID" || o.paidKobo <= 0) return;
+  const no = `#ORD-${shortId(orderId)}`;
+  if ((status === "COMPLETED" || status === "DELIVERED") && o.vendorUserId) {
+    await moveMoney(d, o.vendorUserId, o.paidKobo, "ORDER_PAYOUT", `Payment received for order ${no}`, { reference: `ORDER-${orderId}-payout`, orderId });
+    await d.run("UPDATE shopping_requests SET payment_status = 'PAID_OUT' WHERE id = $1", [orderId]);
+    await notify(d, o.vendorUserId, "Payment released", `${nairaText(o.paidKobo)} for Order ${no} is now in your wallet.`, { type: "SYSTEM", relatedOrderId: orderId });
+  } else if (status === "REJECTED") {
+    await moveMoney(d, o.userId, o.paidKobo, "ORDER_REFUND", `Refund for declined order ${no}`, { reference: `ORDER-${orderId}-refund`, orderId });
+    await d.run("UPDATE shopping_requests SET payment_status = 'REFUNDED' WHERE id = $1", [orderId]);
+    await notify(d, o.userId, "Refund issued", `${o.vendorBusinessName} declined Order ${no}, so ${nairaText(o.paidKobo)} has been returned to your wallet.`, { type: "SYSTEM", relatedOrderId: orderId });
+  }
+}
+
 export const handlers: Record<string, Handler> = {
   // Household & onboarding
   async completeOnboarding(c, p) {
@@ -404,12 +425,43 @@ export const handlers: Record<string, Handler> = {
     }
     return { orderId: id };
   },
+  async payOrder(c, p) {
+    const o = await c.d.one<Order & { vendorUserId: string | null }>(
+      "SELECT r.*, v.user_id AS vendor_user_id FROM shopping_requests r JOIN vendors v ON v.id = r.vendor_id WHERE r.id = $1 AND r.user_id = $2 FOR UPDATE OF r", [str(p, "id"), c.user.id]);
+    if (!o) return fail("Order not found.");
+    if (o.paymentStatus !== "UNPAID") fail("This order has already been paid for.");
+    if (o.status === "PENDING_VENDOR_ACCEPTANCE") fail("Wait for the vendor to accept the order before paying.");
+    if (CLOSED.includes(o.status)) fail("This order is closed.");
+    if (!o.vendorUserId) fail("This is a demo vendor with no account to receive money, so it cannot be paid from your wallet.");
+    if (o.vendorUserId === c.user.id) fail("You cannot pay your own vendor business from your wallet.");
+    const kobo = toKobo(o.finalTotal || o.totalEstimatedAmount);
+    if (kobo <= 0) fail("This order has no amount to pay.");
+    try {
+      await moveMoney(c.d, c.user.id, -kobo, "ORDER_PAYMENT", `Payment for order #ORD-${shortId(o.id)} to ${o.vendorBusinessName}`, { reference: `ORDER-${o.id}-pay`, orderId: o.id });
+    } catch (e) {
+      if (e instanceof InsufficientFunds) return fail(`Your wallet balance is too low. You need ${nairaText(kobo)}. Top up and try again.`);
+      throw e;
+    }
+    await c.d.run("UPDATE shopping_requests SET payment_status = 'PAID', paid_kobo = $2, updated_at = now() WHERE id = $1", [o.id, kobo]);
+    await notify(c.d, o.vendorUserId!, "Order paid", `${o.householdName} paid ${nairaText(kobo)} for Order #ORD-${shortId(o.id)}. The money is held and released to your wallet when you complete the order.`, { type: "REQUEST", relatedOrderId: o.id });
+  },
+  async saveRewardSettings(c, p) {
+    requireAdmin(c);
+    const vals: Record<string, number> = {
+      referrerRewardKobo: toKobo(num(p, "referrerReward", 0, 100_000)),
+      friendRewardKobo: toKobo(num(p, "friendReward", 0, 100_000)),
+      minTopupKobo: toKobo(num(p, "minTopup", 100, 500_000)),
+    };
+    for (const [k, v] of Object.entries(vals)) {
+      await c.d.run("INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [k, String(v)]);
+    }
+  },
   async cancelOrder(c, p) {
     const n = await c.d.run("UPDATE shopping_requests SET status='CANCELLED', updated_at=now() WHERE id=$1 AND user_id=$2 AND status='PENDING_VENDOR_ACCEPTANCE'", [str(p, "id"), c.user.id]);
     if (!n) fail("This order can no longer be cancelled because the vendor has already responded.");
   },
   async deleteOrder(c, p) {
-    const n = await c.d.run("DELETE FROM shopping_requests WHERE id=$1 AND user_id=$2 AND status = ANY($3)", [str(p, "id"), c.user.id, CLOSED]);
+    const n = await c.d.run("DELETE FROM shopping_requests WHERE id=$1 AND user_id=$2 AND status = ANY($3) AND payment_status <> 'PAID'", [str(p, "id"), c.user.id, CLOSED]);
     if (!n) fail("Only finished orders can be removed.");
   },
   async revalidateOrder(c, p) {
@@ -534,6 +586,7 @@ export const handlers: Record<string, Handler> = {
     };
     const n = note[status];
     if (n) await notify(c.d, req.userId, n[0], n[1], n[2]);
+    await settleOrderMoney(c.d, req.id, status);
   },
   // Mirrors the Android vendor dashboard's "Create Sample Order to Test Dispatch".
   async createSampleOrder(c) {

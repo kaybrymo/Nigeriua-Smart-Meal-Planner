@@ -124,7 +124,7 @@ export default function VendorPage() {
   const orderCard = (o: Order) => (
     <article key={o.id} className="card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><p className="eyebrow">{orderNo(o.id)} · <When iso={o.createdAt} /></p><h3 className="mt-1 text-lg font-semibold">{o.householdName}</h3><span className={cx("badge mt-1.5", STATUS_TONE[o.status])}>{STATUS_LABEL[o.status]}</span></div>
+        <div><p className="eyebrow">{orderNo(o.id)} · <When iso={o.createdAt} /></p><h3 className="mt-1 text-lg font-semibold">{o.householdName}</h3><span className={cx("badge mt-1.5", STATUS_TONE[o.status])}>{STATUS_LABEL[o.status]}</span>{o.paymentStatus !== "UNPAID" && <span className={cx("badge ml-1.5 mt-1.5", o.paymentStatus === "REFUNDED" ? "bg-sand text-ink-soft" : "bg-lime-100 text-palm-800")}>{o.paymentStatus === "PAID" ? "Paid · released on completion" : o.paymentStatus === "PAID_OUT" ? "Paid to your wallet" : "Refunded to customer"}</span>}</div>
         <div className="text-right"><p className="display text-2xl font-semibold">{naira(o.finalTotal || o.totalEstimatedAmount)}</p><p className="text-xs text-ink-mute">{o.items.length} items · {o.fulfillmentType === "DISPATCH" ? "Dispatch" : "Pickup"}</p></div>
       </div>
       <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
