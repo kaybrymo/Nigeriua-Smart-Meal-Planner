@@ -44,8 +44,13 @@ export type NewShoppingItem = Omit<ShoppingItem, "id" | "planId">;
 /** Aggregates ingredients for the week, preserving purchased ticks, prices and custom items. */
 export function buildShoppingList(slots: Pick<MealSlot, "mealPeriod" | "mealName" | "proteinName" | "soupName" | "swallowName" | "drinkName">[], meals: Meal[], existing: ShoppingItem[]): NewShoppingItem[] {
   const mealMap = new Map(meals.map((m) => [m.name, m]));
-  const agg = new Map<string, number>();
-  const bump = (k: string) => agg.set(k, (agg.get(k) ?? 0) + 1);
+  // Keyed case-insensitively so "Goat meat" and "Goat Meat" become one line; the first spelling seen is kept.
+  const agg = new Map<string, { name: string; count: number }>();
+  const bump = (k: string) => {
+    const key = k.trim().toLowerCase();
+    const cur = agg.get(key);
+    agg.set(key, { name: cur?.name ?? k.trim(), count: (cur?.count ?? 0) + 1 });
+  };
   for (const s of slots) {
     if (s.mealPeriod === "DRINK") { bump(s.drinkName ?? s.mealName); continue; }
     const meal = mealMap.get(s.mealName);
@@ -57,7 +62,7 @@ export function buildShoppingList(slots: Pick<MealSlot, "mealPeriod" | "mealName
   }
   const purchased = new Set(existing.filter((e) => e.isPurchased).map((e) => e.itemName.toLowerCase()));
   const prices = new Map(existing.map((e) => [e.itemName.toLowerCase(), e.price]));
-  const items: NewShoppingItem[] = [...agg.entries()].map(([name, count]) => {
+  const items: NewShoppingItem[] = [...agg.values()].map(({ name, count }) => {
     const raw = prices.get(name.toLowerCase()) ?? 0;
     return {
       category: categorizeIngredient(name), itemName: name, quantity: count > 1 ? `${count} portions` : "1 portion",

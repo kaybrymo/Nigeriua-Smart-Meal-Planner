@@ -9,7 +9,17 @@ const ORDER = ["Staples, Tubers & Grains", "Proteins & Seafood", "Vegetables & F
  * Hidden on screen; shown only when printing.
  */
 export function PrintableShoppingList({ items, household, week }: { items: ShoppingItem[]; household?: string; week?: string }) {
-  const toBuy = items.filter((i) => !i.isPurchased);
+  // Merge lines that differ only in capitalisation (lists saved before duplicates were merged).
+  const portions = (q: string) => { const m = /^(\d+)\s+portions?$/.exec(q.trim()); return m ? Number(m[1]) : null; };
+  const merged = new Map<string, ShoppingItem>();
+  for (const i of items.filter((x) => !x.isPurchased)) {
+    const key = i.itemName.trim().toLowerCase();
+    const cur = merged.get(key);
+    if (!cur) { merged.set(key, { ...i }); continue; }
+    const a = portions(cur.quantity), b = portions(i.quantity);
+    merged.set(key, { ...cur, price: Math.max(cur.price, i.price), quantity: a != null && b != null ? `${a + b} portions` : `${cur.quantity}, ${i.quantity}` });
+  }
+  const toBuy = [...merged.values()];
   const sections = [...ORDER, ...new Set(toBuy.map((i) => i.category).filter((c) => !ORDER.includes(c)))]
     .map((c) => ({ name: c, list: toBuy.filter((i) => i.category === c).sort((a, b) => a.itemName.localeCompare(b.itemName)) }))
     .filter((s) => s.list.length);
