@@ -185,6 +185,20 @@ CREATE TABLE IF NOT EXISTS referrals (
 );
 CREATE INDEX IF NOT EXISTS referrals_referrer_idx ON referrals (referrer_id);
 CREATE TABLE IF NOT EXISTS app_settings (key text PRIMARY KEY, value text NOT NULL);
+CREATE TABLE IF NOT EXISTS bank_accounts (
+  user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  provider text NOT NULL, bank_code text NOT NULL, bank_name text NOT NULL,
+  account_number text NOT NULL, account_name text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS withdrawals (
+  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount_kobo bigint NOT NULL CHECK (amount_kobo > 0), status text NOT NULL DEFAULT 'PENDING_APPROVAL',
+  provider text, reference text NOT NULL UNIQUE, provider_transfer_id text,
+  bank_code text NOT NULL, bank_name text NOT NULL, account_number text NOT NULL, account_name text NOT NULL,
+  failure_reason text, decided_by text, created_at timestamptz NOT NULL DEFAULT now(), decided_at timestamptz, completed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS withdrawals_user_idx ON withdrawals (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS withdrawals_status_idx ON withdrawals (status, created_at);
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'paystack';
 ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'UNPAID';
 ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS paid_kobo bigint NOT NULL DEFAULT 0;

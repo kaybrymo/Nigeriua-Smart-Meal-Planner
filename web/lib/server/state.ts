@@ -1,7 +1,8 @@
 import "server-only";
 import type { Db } from "../db";
+import { payoutProvider, withdrawableKobo } from "./payouts";
 import { enabledProviders, ensureReferralCode, rewardSettings } from "./wallet";
-import type { AppState, Catalog, Household, InventoryItem, Order, OrderItem, SessionUser, Vendor, WeeklyPlan } from "../types";
+import type { Withdrawal, AppState, Catalog, Household, InventoryItem, Order, OrderItem, SessionUser, Vendor, WeeklyPlan } from "../types";
 
 export async function loadCatalog(d: Db): Promise<Catalog> {
   const [meals, soups, swallows, proteins, pepperSoups, drinks] = await Promise.all([
@@ -57,7 +58,14 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
     d.q("SELECT u.name, r.status, r.referrer_reward_kobo::float8 AS reward_kobo, r.created_at FROM referrals r JOIN users u ON u.id = r.referred_id WHERE r.referrer_id = $1 ORDER BY r.created_at DESC LIMIT 100", [user.id]),
     rewardSettings(d),
   ]);
-  const wallet = { balanceKobo: bal?.balance ?? 0, transactions, providers: enabledProviders(), referralCode, referrals, rewards };
+  const ownsVendor = await d.one("SELECT 1 AS ok FROM vendors WHERE user_id = $1 AND NOT is_demo", [user.id]);
+  const payout = ownsVendor ? {
+    provider: payoutProvider(),
+    bank: await d.one<{ bankCode: string; bankName: string; accountNumber: string; accountName: string }>("SELECT bank_code, bank_name, account_number, account_name FROM bank_accounts WHERE user_id = $1", [user.id]),
+    withdrawableKobo: await withdrawableKobo(d, user.id),
+    withdrawals: await d.q("SELECT id, amount_kobo::float8 AS amount_kobo, status, bank_name, account_number, account_name, failure_reason, created_at, completed_at FROM withdrawals WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30", [user.id]),
+  } : null;
+  const wallet = { balanceKobo: bal?.balance ?? 0, transactions, providers: enabledProviders(), referralCode, referrals, rewards, payout };
   const [slots, shopping, orders, inventory, vendorOrderRows] = await Promise.all([
     plan ? d.q("SELECT * FROM meal_slots WHERE plan_id = $1 ORDER BY day_of_week", [plan.id]) : [],
     plan ? d.q("SELECT * FROM shopping_list_items WHERE plan_id = $1 ORDER BY category, item_name", [plan.id]) : [],
@@ -81,7 +89,10 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
                 (SELECT count(*)::int FROM weekly_plans) AS plans, (SELECT count(*)::int FROM shopping_requests) AS orders,
                 (SELECT count(*)::int FROM vendors) AS vendors`),
     ]);
-    admin = { vendors, users, stats: stats ?? { users: 0, households: 0, plans: 0, orders: 0, vendors: 0 } };
+    const withdrawals = await d.q<Withdrawal>(`SELECT w.id, w.amount_kobo::float8 AS amount_kobo, w.status, w.bank_name, w.account_number, w.account_name, w.failure_reason, w.created_at, w.completed_at,
+        u.email AS user_email, COALESCE((SELECT business_name FROM vendors v WHERE v.user_id = w.user_id AND NOT v.is_demo ORDER BY created_at LIMIT 1), u.name) AS vendor_name
+      FROM withdrawals w JOIN users u ON u.id = w.user_id ORDER BY (w.status IN ('PENDING_APPROVAL','PROCESSING')) DESC, w.created_at DESC LIMIT 100`);
+    admin = { withdrawals, vendors, users, stats: stats ?? { users: 0, households: 0, plans: 0, orders: 0, vendors: 0 } };
   }
 
   return {

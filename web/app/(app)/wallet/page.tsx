@@ -3,12 +3,13 @@ import { ArrowDownLeft, ArrowUpRight, Check, Copy, Gift, Plus, Share2, ShieldChe
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/store";
+import { WithdrawCard } from "@/components/withdrawals";
 import { cx, Field, Modal, Spinner, When } from "@/components/ui";
 
 const money = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
 const PRESETS = [1000, 2000, 5000, 10000, 20000];
 const TYPE_LABEL: Record<string, string> = {
-  TOPUP: "Top-up", ORDER_PAYMENT: "Order payment", ORDER_REFUND: "Refund", ORDER_PAYOUT: "Sale", REFERRAL_REWARD: "Referral reward", WELCOME_BONUS: "Welcome bonus",
+  TOPUP: "Top-up", ORDER_PAYMENT: "Order payment", ORDER_REFUND: "Refund", ORDER_PAYOUT: "Sale", REFERRAL_REWARD: "Referral reward", WELCOME_BONUS: "Welcome bonus", WITHDRAWAL: "Withdrawal to bank", WITHDRAWAL_REVERSAL: "Withdrawal returned",
 };
 
 function WalletScreen() {
@@ -86,6 +87,8 @@ function WalletScreen() {
             </div>
             <p className="mt-4 flex items-start gap-2 text-xs text-white/65"><ShieldCheck size={14} className="mt-0.5 shrink-0" /> Card and bank payments are handled by {w.providers.length ? w.providers.map((x) => NAMES[x]).join(" or ") : "Paystack or Flutterwave"}. We never see or store your card details.</p>
           </section>
+
+          <WithdrawCard />
 
           <section className="card p-5" aria-label="Invite friends">
             <div className="flex items-start gap-3">

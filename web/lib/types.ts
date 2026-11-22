@@ -57,6 +57,7 @@ export type Notification = {
   vendorPhone: string | null; pickupLocation: string | null; dispatchName: string | null; dispatchPhone: string | null;
   dispatchReference: string | null; orderStatus: string | null; isRead: boolean; createdAt: string;
 };
+export type Withdrawal = { id: string; amountKobo: number; status: string; bankName: string; accountNumber: string; accountName: string; failureReason: string | null; createdAt: string; completedAt: string | null; vendorName?: string; userEmail?: string };
 export type WalletTransaction = { id: string; type: string; amountKobo: number; balanceAfterKobo: number; description: string; relatedOrderId: string | null; createdAt: string };
 export type SessionUser = { id: string; email: string; name: string; role: "user" | "admin"; onboarded: boolean };
 
@@ -80,6 +81,13 @@ export type AppState = {
     referralCode: string;
     referrals: { name: string; status: string; rewardKobo: number; createdAt: string }[];
     rewards: { referrerRewardKobo: number; friendRewardKobo: number; minTopupKobo: number };
+    /** Bank withdrawals. Only present for users who own a vendor business. */
+    payout: null | {
+      provider: "paystack" | "flutterwave" | null;
+      bank: { bankCode: string; bankName: string; accountNumber: string; accountName: string } | null;
+      withdrawableKobo: number;
+      withdrawals: Withdrawal[];
+    };
   };
   household: Household | null;
   preferences: Preference[];
@@ -99,6 +107,7 @@ export type AppState = {
     vendors: Vendor[];
     stats: { users: number; households: number; plans: number; orders: number; vendors: number };
     users: { id: string; email: string; name: string; role: string; createdAt: string }[];
+    withdrawals: Withdrawal[];
   };
 };
 

@@ -8,6 +8,7 @@ import { seedDemoVendors } from "../seed";
 import { DAY_NAMES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type SessionUser, type ShoppingItem, type Vendor } from "../types";
 import { askGemini, encryptSecret } from "./gemini";
 import { isDemoTester, loadCatalog, resolveVendor } from "./state";
+import { finishWithdrawal, payoutProvider, WITHDRAW_MAX_KOBO, WITHDRAW_MIN_KOBO, withdrawableKobo } from "./payouts";
 import { InsufficientFunds, moveMoney, nairaText, toKobo } from "./wallet";
 
 export class ActionError extends Error {}
@@ -444,6 +445,36 @@ export const handlers: Record<string, Handler> = {
     }
     await c.d.run("UPDATE shopping_requests SET payment_status = 'PAID', paid_kobo = $2, updated_at = now() WHERE id = $1", [o.id, kobo]);
     await notify(c.d, o.vendorUserId!, "Order paid", `${o.householdName} paid ${nairaText(kobo)} for Order #ORD-${shortId(o.id)}. The money is held and released to your wallet when you complete the order.`, { type: "REQUEST", relatedOrderId: o.id });
+  },
+  async requestWithdrawal(c, p) {
+    const vendor = await c.d.one("SELECT 1 AS ok FROM vendors WHERE user_id = $1 AND NOT is_demo", [c.user.id]);
+    if (!vendor) fail("Only vendors can withdraw to a bank account.");
+    // Lock the account row so two requests at once cannot both pass the balance check.
+    await c.d.one("SELECT id FROM users WHERE id = $1 FOR UPDATE", [c.user.id]);
+    const bank = await c.d.one<{ bankCode: string; bankName: string; accountNumber: string; accountName: string }>("SELECT bank_code, bank_name, account_number, account_name FROM bank_accounts WHERE user_id = $1", [c.user.id]);
+    if (!bank) return fail("Add your bank account first.");
+    if (!payoutProvider()) fail("Bank withdrawals are not switched on yet. Please try again later.");
+    const kobo = toKobo(num(p, "amount", 1, 100_000_000));
+    if (kobo < WITHDRAW_MIN_KOBO || kobo > WITHDRAW_MAX_KOBO) fail(`Withdraw between ${nairaText(WITHDRAW_MIN_KOBO)} and ${nairaText(WITHDRAW_MAX_KOBO)} at a time.`);
+    const available = await withdrawableKobo(c.d, c.user.id);
+    if (kobo > available) fail(`You can withdraw up to ${nairaText(available)}. Only money earned from completed sales can be sent to a bank.`);
+    const id = newId();
+    await c.d.run(
+      "INSERT INTO withdrawals (id, user_id, amount_kobo, reference, bank_code, bank_name, account_number, account_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+      [id, c.user.id, kobo, `NSMPWD${id.replace(/-/g, "").slice(0, 20)}`, bank.bankCode, bank.bankName, bank.accountNumber, bank.accountName]);
+    await moveMoney(c.d, c.user.id, -kobo, "WITHDRAWAL", `Withdrawal to ${bank.bankName} ${bank.accountNumber.slice(-4)}`, { reference: `WD-${id}-hold` });
+    const admins = await c.d.q<{ id: string }>("SELECT id FROM users WHERE role = 'admin'");
+    for (const a of admins) await notify(c.d, a.id, "Withdrawal waiting for approval", `${nairaText(kobo)} to ${bank.accountName} (${bank.bankName}). Approve it in Admin → Withdrawals.`, { type: "SYSTEM" });
+  },
+  async cancelWithdrawal(c, p) {
+    const w = await c.d.one<{ id: string }>("SELECT id FROM withdrawals WHERE id = $1 AND user_id = $2 AND status = 'PENDING_APPROVAL'", [str(p, "id"), c.user.id]);
+    if (!w) return fail("This withdrawal can no longer be cancelled.");
+    await finishWithdrawal(c.d, w.id, "REJECTED", "cancelled by you");
+  },
+  async rejectWithdrawal(c, p) {
+    requireAdmin(c);
+    const ok = await finishWithdrawal(c.d, str(p, "id"), "REJECTED", optStr(p, "reason", 200) || "declined by the administrator");
+    if (!ok) fail("This withdrawal has already been decided.");
   },
   async saveRewardSettings(c, p) {
     requireAdmin(c);

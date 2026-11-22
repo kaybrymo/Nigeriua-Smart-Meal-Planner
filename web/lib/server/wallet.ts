@@ -6,7 +6,7 @@ import { newId, type Db } from "../db";
 export const toKobo = (naira: number) => Math.round(naira * 100);
 export const nairaText = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
 
-export type LedgerType = "TOPUP" | "ORDER_PAYMENT" | "ORDER_REFUND" | "ORDER_PAYOUT" | "REFERRAL_REWARD" | "WELCOME_BONUS";
+export type LedgerType = "TOPUP" | "ORDER_PAYMENT" | "ORDER_REFUND" | "ORDER_PAYOUT" | "REFERRAL_REWARD" | "WELCOME_BONUS" | "WITHDRAWAL" | "WITHDRAWAL_REVERSAL";
 
 export const TOPUP_MIN_KOBO = 100_00;
 export const TOPUP_MAX_KOBO = 500_000_00;
