@@ -106,7 +106,7 @@ export function Shell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-dvh lg:pl-[284px]">
+    <div className="min-h-dvh lg:pl-[284px] print:pl-0">
       <aside className="glass no-print fixed inset-y-3 left-3 z-30 hidden w-[260px] flex-col overflow-hidden rounded-[30px] shadow-card lg:flex">
         <div className="px-5 pb-1 pt-5"><Link href="/home"><Logo /></Link></div>
         <NavBody />

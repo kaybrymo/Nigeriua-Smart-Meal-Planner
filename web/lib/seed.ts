@@ -7,8 +7,10 @@ type Loose = Record<string, unknown>;
 
 /** Mirrors the Android app's initializeDatabaseIfEmpty: catalog first, then demo vendors. */
 export async function seedIfEmpty(d: Db): Promise<void> {
-  const meals = await d.one<{ n: string }>("SELECT count(*)::text AS n FROM meals");
-  if (meals && Number(meals.n) === 0) {
+  // Insert by name with ON CONFLICT DO NOTHING, so dishes added to the app later also reach existing databases.
+  const names = [...(MEALS as Loose[]), ...(SOUPS as Loose[])].map((m) => m.name);
+  const meals = await d.one<{ n: string }>("SELECT ((SELECT count(*) FROM meals WHERE name = ANY($1)) + (SELECT count(*) FROM soups WHERE name = ANY($1)))::text AS n", [names]);
+  if (meals && Number(meals.n) < names.length) {
     await insertMany(d, "meals",
       ["id", "name", "category", "description", "meal_periods", "associated_cuisines", "default_soup", "default_swallow", "default_protein", "ingredients"],
       (MEALS as Loose[]).map((m) => [newId(), m.name, m.category, m.description, m.mealPeriods, m.associatedCuisines, m.defaultSoup ?? null, m.defaultSwallow ?? null, m.defaultProtein ?? null, m.ingredients]));

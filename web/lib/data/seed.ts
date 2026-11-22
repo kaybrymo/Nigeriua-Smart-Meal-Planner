@@ -200,6 +200,18 @@ export const SOUPS = [
             regionCuisine: "Ijaw",
             description: "Coastal seafood extravaganza made with fresh fish, jumbo prawns, clams and ngolo.",
             ingredients: "Fresh catfish, Prawns, Crabs, Ngolo/Periwinkles, Uziza leaves, Palm oil, Chili"
+        },
+        {
+            name: "Miyan Geda",
+            regionCuisine: "Hausa/Fulani",
+            description: "Northern groundnut soup with spinach and beef.",
+            ingredients: "Ground groundnuts, Spinach, Beef, Dried fish, Tomatoes, Pepper, Onions, Dawadawa"
+        },
+        {
+            name: "Atama Soup",
+            regionCuisine: "Efik/Ibibio",
+            description: "Efik palm-fruit soup flavoured with aromatic atama leaves.",
+            ingredients: "Atama leaves, Palm fruit concentrate, Periwinkles, Dry fish, Stockfish, Crayfish, Pepper"
         }
     ];
 
@@ -767,6 +779,302 @@ export const MEALS = [
             associatedCuisines: "Popular across Nigeria",
             defaultProtein: "Chicken",
             ingredients: "Chicken, Tuber yam, Pepper soup spice, Scent leaves, Chili, Onions"
+        },
+        {
+            name: "Abacha (African Salad)",
+            category: "Cassava",
+            description: "Shredded dried cassava tossed in a spicy palm-oil and potash dressing with ugba, garden egg leaves and utazi.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Igbo",
+            defaultProtein: "Stockfish (Panla/Okporoko)",
+            ingredients: "Dried shredded cassava (Abacha), Ugba (oil bean seed), Palm oil, Potash (Akanwu), Ground crayfish, Utazi leaves, Garden egg leaves, Onions, Fresh pepper, Stockfish"
+        },
+        {
+            name: "Fufu + Ofe Onugbu (Bitterleaf Soup)",
+            category: "Swallow",
+            description: "Cassava fufu with classic bitterleaf soup thickened with cocoyam and flavoured with ogiri.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Igbo",
+            defaultSoup: "Ofe Onugbu (Bitterleaf Soup)",
+            defaultSwallow: "Fufu (Akpu)",
+            defaultProtein: "Assorted Meat",
+            ingredients: "Cassava fufu, Washed bitterleaf, Cocoyam (thickener), Palm oil, Ogiri, Stockfish, Dry fish, Assorted meat, Crayfish, Fresh pepper"
+        },
+        {
+            name: "Fufu + Ofe Oha",
+            category: "Swallow",
+            description: "Cassava fufu with fragrant oha leaf soup thickened with cocoyam.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Igbo",
+            defaultSoup: "Ofe Oha",
+            defaultSwallow: "Fufu (Akpu)",
+            defaultProtein: "Assorted Meat",
+            ingredients: "Cassava fufu, Oha leaves, Cocoyam (thickener), Uziza leaves, Palm oil, Ogiri, Stockfish, Assorted meat, Crayfish, Fresh pepper"
+        },
+        {
+            name: "Pounded Yam + Ofe Okazi",
+            category: "Swallow",
+            description: "Pounded yam with okazi (afang) and waterleaf soup rich with periwinkles and stockfish.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Igbo",
+            defaultSoup: "Ofe Okazi",
+            defaultSwallow: "Pounded Yam",
+            defaultProtein: "Beef",
+            ingredients: "Yam tubers, Okazi leaves, Waterleaf, Cocoyam (thickener), Palm oil, Periwinkles, Stockfish, Beef, Crayfish, Fresh pepper"
+        },
+        {
+            name: "Okpa (Bambara Nut Pudding)",
+            category: "Legumes",
+            description: "Steamed Bambara nut pudding coloured with palm oil, a favourite Enugu breakfast.",
+            mealPeriods: "BREAKFAST,LUNCH",
+            associatedCuisines: "Igbo",
+            ingredients: "Bambara nut flour (Okpa flour), Palm oil, Fresh pepper, Salt, Seasoning cubes, Banana leaves"
+        },
+        {
+            name: "Ji Mmiri Oku (Yam Pepper Soup)",
+            category: "Yam",
+            description: "Yam cooked in a peppery goat meat broth with utazi and uziza.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Igbo",
+            defaultProtein: "Goat Meat",
+            ingredients: "Yam tubers, Goat meat, Utazi leaves, Uziza seeds, Pepper soup spice, Crayfish, Fresh pepper, Onions"
+        },
+        {
+            name: "Rice + Ofe Akwu",
+            category: "Rice",
+            description: "White rice with Igbo palm-nut stew cooked with scent leaves and assorted meat.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Igbo",
+            defaultSoup: "Ofe Akwu (Banga)",
+            defaultProtein: "Assorted Meat",
+            ingredients: "Long grain rice, Palm fruit concentrate, Scent leaves, Onions, Crayfish, Fresh pepper, Assorted meat, Dry fish"
+        },
+        {
+            name: "Ukwa (Breadfruit Porridge)",
+            category: "Legumes",
+            description: "African breadfruit softened with potash and finished with palm oil, dry fish and utazi.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Igbo",
+            defaultProtein: "Dry Fish",
+            ingredients: "African breadfruit (Ukwa), Potash (Akanwu), Palm oil, Dry fish, Crayfish, Fresh pepper, Utazi leaves"
+        },
+        {
+            name: "Nkwobi (Spicy Cow Foot)",
+            category: "Offal",
+            description: "Cow foot in a thick spicy palm-oil and potash sauce with utazi, served as an evening delicacy.",
+            mealPeriods: "DINNER",
+            associatedCuisines: "Igbo",
+            defaultProtein: "Assorted Meat",
+            ingredients: "Cow foot, Palm oil, Potash (Akanwu), Utazi leaves, Ehuru (calabash nutmeg), Crayfish, Onions, Fresh pepper, Seasoning cubes"
+        },
+        {
+            name: "Tuwo Masara + Miyan Kuka",
+            category: "Swallow",
+            description: "Maize swallow with smooth baobab leaf soup seasoned with dawadawa.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Hausa/Fulani",
+            defaultSoup: "Miyan Kuka",
+            defaultSwallow: "Tuwo Masara",
+            defaultProtein: "Beef",
+            ingredients: "Maize flour, Baobab leaf powder (Kuka), Dawadawa, Dried fish, Beef, Onions, Ground pepper, Seasoning cubes"
+        },
+        {
+            name: "Tuwo Shinkafa + Miyan Kuka",
+            category: "Swallow",
+            description: "Soft rice swallow with baobab leaf soup.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Hausa/Fulani",
+            defaultSoup: "Miyan Kuka",
+            defaultSwallow: "Tuwo Shinkafa",
+            defaultProtein: "Beef",
+            ingredients: "Short grain rice, Baobab leaf powder (Kuka), Dawadawa, Dried fish, Beef, Onions, Ground pepper, Seasoning cubes"
+        },
+        {
+            name: "Tuwo Masara + Miyan Geda (Groundnut Soup)",
+            category: "Swallow",
+            description: "Maize swallow with a rich groundnut and spinach soup.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Hausa/Fulani",
+            defaultSoup: "Miyan Geda",
+            defaultSwallow: "Tuwo Masara",
+            defaultProtein: "Beef",
+            ingredients: "Maize flour, Ground groundnuts, Spinach (Alayyahu), Beef, Dried fish, Tomatoes, Fresh pepper, Onions, Dawadawa"
+        },
+        {
+            name: "Masa (Waina) + Yaji",
+            category: "Rice",
+            description: "Fluffy fermented rice cakes fried in a special pan, served with yaji pepper.",
+            mealPeriods: "BREAKFAST,LUNCH",
+            associatedCuisines: "Hausa/Fulani",
+            ingredients: "Short grain rice, Yeast, Sugar, Vegetable oil, Onions, Suya spice (Yaji)"
+        },
+        {
+            name: "Kosai + Kunu",
+            category: "Legumes",
+            description: "Northern bean fritters with a warm cup of spiced millet kunu.",
+            mealPeriods: "BREAKFAST",
+            associatedCuisines: "Hausa/Fulani",
+            ingredients: "Black-eyed beans, Onions, Fresh pepper, Vegetable oil, Millet, Ginger, Cloves, Sugar"
+        },
+        {
+            name: "Dan Wake",
+            category: "Legumes",
+            description: "Bean and baobab flour dumplings served with oil, yaji, boiled egg and fresh vegetables.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Hausa/Fulani",
+            defaultProtein: "Boiled / Fried Egg",
+            ingredients: "Bean flour, Baobab leaf powder (Kuka), Potash (Kanwa), Groundnut oil, Suya spice (Yaji), Boiled eggs, Onions, Tomatoes, Cabbage"
+        },
+        {
+            name: "Gwate (Northern Grain Porridge)",
+            category: "Maize",
+            description: "Hearty porridge of maize grits cooked with spinach, tomatoes and dawadawa.",
+            mealPeriods: "BREAKFAST,LUNCH",
+            associatedCuisines: "Hausa/Fulani",
+            defaultProtein: "Dry Fish",
+            ingredients: "Maize grits, Spinach (Alayyahu), Tomatoes, Onions, Fresh pepper, Dawadawa, Dried fish"
+        },
+        {
+            name: "Shinkafa da Wake (Northern Rice & Beans)",
+            category: "Rice",
+            description: "Rice and beans with groundnut oil, yaji and fresh cabbage salad.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Hausa/Fulani",
+            defaultProtein: "Boiled / Fried Egg",
+            ingredients: "Rice, Black-eyed beans, Groundnut oil, Suya spice (Yaji), Onions, Cabbage, Tomatoes"
+        },
+        {
+            name: "Alkubus + Miyan Taushe",
+            category: "Wheat",
+            description: "Soft steamed wheat bread with pumpkin and groundnut soup.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Hausa/Fulani",
+            defaultSoup: "Miyan Taushe",
+            defaultProtein: "Beef",
+            ingredients: "Wheat flour, Yeast, Sugar, Salt, Pumpkin, Ground peanuts, Spinach, Beef, Fresh pepper, Dawadawa"
+        },
+        {
+            name: "Pounded Yam + Edikang Ikong",
+            category: "Swallow",
+            description: "Pounded yam with the famous Calabar vegetable soup of ugu and waterleaf.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Efik/Ibibio",
+            defaultSoup: "Edikang Ikong",
+            defaultSwallow: "Pounded Yam",
+            defaultProtein: "Beef",
+            ingredients: "Yam tubers, Ugu leaves (fluted pumpkin), Waterleaf, Palm oil, Periwinkles, Stockfish, Dry fish, Beef, Crayfish, Fresh pepper"
+        },
+        {
+            name: "Fufu + Afia Efere (White Soup)",
+            category: "Swallow",
+            description: "Cassava fufu with light Efik white soup of goat meat and catfish thickened with yam.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Efik/Ibibio",
+            defaultSwallow: "Fufu (Akpu)",
+            defaultProtein: "Goat Meat",
+            ingredients: "Cassava fufu, Goat meat, Catfish, Uyayak pod, Pepper soup spice, Yam (thickener), Crayfish, Utazi leaves"
+        },
+        {
+            name: "Ekpang Nkukwo",
+            category: "Cocoyam",
+            description: "Grated cocoyam and water yam wrapped in leaves and simmered in palm-oil broth with periwinkles.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Efik/Ibibio",
+            defaultProtein: "Smoked Catfish",
+            ingredients: "Grated cocoyam, Water yam, Cocoyam leaves or Ugu leaves, Palm oil, Periwinkles, Smoked fish, Crayfish, Fresh pepper"
+        },
+        {
+            name: "Eba + Atama Soup",
+            category: "Swallow",
+            description: "Garri with palm-fruit soup flavoured with aromatic atama leaves.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Efik/Ibibio",
+            defaultSoup: "Atama Soup",
+            defaultSwallow: "Eba (Yellow / White Garri)",
+            defaultProtein: "Dry Fish",
+            ingredients: "Garri, Atama leaves, Palm fruit concentrate, Periwinkles, Dry fish, Stockfish, Crayfish, Fresh pepper"
+        },
+        {
+            name: "Pounded Yam + Black Soup (Omoebe)",
+            category: "Swallow",
+            description: "Pounded yam with Edo black soup of blended bitterleaf, scent and uziza leaves.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Edo",
+            defaultSoup: "Black Soup (Omoebe)",
+            defaultSwallow: "Pounded Yam",
+            defaultProtein: "Assorted Meat",
+            ingredients: "Yam tubers, Bitterleaf, Scent leaves, Uziza leaves, Ground egusi, Crayfish, Dry fish, Stockfish, Assorted meat, Fresh pepper"
+        },
+        {
+            name: "Boiled Yam + Owo Soup",
+            category: "Yam",
+            description: "Boiled yam with Edo owo, a smooth palm-oil and potash sauce.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Edo",
+            defaultSoup: "Owo Soup",
+            defaultProtein: "Dry Fish",
+            ingredients: "Yam tubers, Palm oil, Potash (Akanwu), Starch, Dry fish, Crayfish, Fresh pepper, Onions"
+        },
+        {
+            name: "Boiled Plantain + Owo Soup",
+            category: "Plantain",
+            description: "Boiled unripe plantain with owo sauce and dry fish.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Edo",
+            defaultSoup: "Owo Soup",
+            defaultProtein: "Dry Fish",
+            ingredients: "Unripe plantain, Palm oil, Potash (Akanwu), Starch, Dry fish, Crayfish, Fresh pepper, Onions"
+        },
+        {
+            name: "Starch + Fisherman's Soup",
+            category: "Swallow",
+            description: "Starch with Ijaw fisherman soup loaded with fresh fish, prawns, periwinkles and crab.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Ijaw",
+            defaultSoup: "Fisherman’s Soup",
+            defaultSwallow: "Starch (Usi)",
+            defaultProtein: "Catfish",
+            ingredients: "Starch, Fresh fish, Prawns, Periwinkles, Crabs, Uziza leaves, Scent leaves, Palm oil, Fresh pepper, Crayfish"
+        },
+        {
+            name: "Pounded Yam + Fisherman's Soup",
+            category: "Swallow",
+            description: "Pounded yam with seafood-rich Ijaw fisherman soup.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Ijaw",
+            defaultSoup: "Fisherman’s Soup",
+            defaultSwallow: "Pounded Yam",
+            defaultProtein: "Catfish",
+            ingredients: "Yam tubers, Fresh fish, Prawns, Periwinkles, Crabs, Uziza leaves, Scent leaves, Palm oil, Fresh pepper, Crayfish"
+        },
+        {
+            name: "Kekefiyai (Plantain & Fish Porridge)",
+            category: "Plantain",
+            description: "Ijaw porridge of unripe plantain and fresh fish in palm oil with scent leaves.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Ijaw",
+            defaultProtein: "Catfish",
+            ingredients: "Unripe plantain, Fresh fish, Palm oil, Scent leaves, Crayfish, Fresh pepper, Onions, Periwinkles"
+        },
+        {
+            name: "Starch + Owho Soup",
+            category: "Swallow",
+            description: "Starch with Urhobo owho, a smooth potash-and-palm-oil soup.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Urhobo/Isoko",
+            defaultSoup: "Owo Soup",
+            defaultSwallow: "Starch (Usi)",
+            defaultProtein: "Beef",
+            ingredients: "Starch, Palm oil, Potash (Akanwu), Dry fish, Crayfish, Fresh pepper, Beef"
+        },
+        {
+            name: "Ukodo (Yam & Goat Meat Pepper Soup)",
+            category: "Yam",
+            description: "Urhobo yam pepper soup with goat meat and lemongrass.",
+            mealPeriods: "LUNCH,DINNER",
+            associatedCuisines: "Urhobo/Isoko",
+            defaultProtein: "Goat Meat",
+            ingredients: "Yam tubers, Goat meat, Lemongrass, Pepper soup spice, Fresh pepper, Onions"
         }
     ];
 

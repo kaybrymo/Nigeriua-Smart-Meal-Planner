@@ -128,8 +128,12 @@ h1, h2, h3 { letter-spacing: -0.022em; }
   .card, .glass, .glass-strong { background-color: rgb(255 255 255 / 0.96); }
 }
 
+@page { size: A4; margin: 14mm 12mm; }
 @media print {
   .no-print { display: none !important; }
-  body { background: white; }
+  body { background: white !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* The app shell's spacing is not wanted on paper. */
+  main { padding: 0 !important; max-width: none !important; }
+  .print-sheet { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #000; }
   .card { box-shadow: none; break-inside: avoid; background: white; backdrop-filter: none; }
 }

@@ -190,7 +190,7 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
               <div key={video.id} className="space-y-2.5">
                 <div className="relative aspect-video overflow-hidden rounded-2xl bg-ink">
                   {playing === video.id ? (
-                    <iframe src={`${embed(video)}&autoplay=1`} title={video.title} allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="absolute inset-0 h-full w-full" />
+                    <iframe src={`${embed(video)}&autoplay=1`} title={video.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="absolute inset-0 h-full w-full" />
                   ) : (
                     <button onClick={() => setPlaying(video.id)} className="group absolute inset-0" aria-label={`Play ${video.title}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}

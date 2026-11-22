@@ -42,12 +42,15 @@ export function OnboardingWizard({ userName, meals }: { userName: string; meals:
 
   const isMixed = primary === "Mixed Nigerian";
   const heritage = CUISINES.filter((c) => c !== "Mixed Nigerian" && c !== "Popular across Nigeria");
-  const relevant = meals.filter((m) => {
-    const cs = m.associatedCuisines;
-    const wanted = isMixed ? mixed : [primary, secondary];
-    return cs.includes("Popular across Nigeria") || wanted.some((w) => cs.includes(w));
-  });
-  const shown = (relevant.length >= 12 ? relevant : meals).slice(0, 36);
+  // Dishes are grouped by the cuisines the household chose, so a Yoruba home sees Yoruba food first,
+  // a Hausa home sees Hausa food, and so on. Dishes eaten across Nigeria come last.
+  const cuisinesOf = (m: MealLite) => m.associatedCuisines.split(",").map((c) => c.trim());
+  const own = (isMixed ? mixed : [primary, secondary]).filter((c) => c && c !== "Popular across Nigeria");
+  const groups = own.map((c) => ({ cuisine: c, items: meals.filter((m) => cuisinesOf(m).includes(c)) }))
+    .filter((g, i, all) => all.findIndex((x) => x.cuisine === g.cuisine) === i);
+  const ownNames = new Set(groups.flatMap((g) => g.items.map((m) => m.name)));
+  const popular = meals.filter((m) => cuisinesOf(m).includes("Popular across Nigeria") && !ownNames.has(m.name));
+  const [showPopular, setShowPopular] = useState(false);
   const toggle = (list: string[], set: (x: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const canNext = step === 0 ? name.trim().length >= 2 && city.trim().length >= 2 : step === 1 ? !isMixed || mixed.length >= 2 : true;
 
@@ -130,8 +133,27 @@ export function OnboardingWizard({ userName, meals }: { userName: string; meals:
 
         {step === 2 && (
           <section className="anim-pop space-y-6">
-            <div><h1 className="text-3xl font-semibold">Any family favourites?</h1><p className="mt-1.5 text-sm text-ink-soft">Favourites appear more often. You can skip this and fine-tune later in your profile.</p></div>
-            <div className="flex flex-wrap gap-2">{shown.map((m) => <button key={m.name} type="button" onClick={() => toggle(favs, setFavs, m.name)} aria-pressed={favs.includes(m.name)} className={cx("chip", favs.includes(m.name) && "chip-on")}>{favs.includes(m.name) && <Check size={13} />}{m.name}</button>)}</div>
+            <div><h1 className="text-3xl font-semibold">Any family favourites?</h1><p className="mt-1.5 text-sm text-ink-soft">Your {isMixed ? "household's" : primary} dishes come first. Favourites appear more often; you can skip this and fine-tune later in your profile.</p></div>
+            {groups.map((g) => (
+              <div key={g.cuisine}>
+                <h2 className="mb-2.5 text-sm font-bold">{g.cuisine} dishes</h2>
+                {g.items.length ? (
+                  <div className="flex flex-wrap gap-2">{g.items.map((m) => <button key={m.name} type="button" onClick={() => toggle(favs, setFavs, m.name)} aria-pressed={favs.includes(m.name)} className={cx("chip", favs.includes(m.name) && "chip-on")}>{favs.includes(m.name) && <Check size={13} />}{m.name}</button>)}</div>
+                ) : (
+                  <p className="rounded-2xl bg-sand/60 px-4 py-3 text-sm text-ink-soft">We do not have {g.cuisine} dishes in the catalog yet. Your plan will use dishes popular across Nigeria until they are added.</p>
+                )}
+              </div>
+            ))}
+            <div>
+              {showPopular || !groups.some((g) => g.items.length) ? (
+                <>
+                  <h2 className="mb-2.5 text-sm font-bold">Popular across Nigeria</h2>
+                  <div className="flex flex-wrap gap-2">{popular.map((m) => <button key={m.name} type="button" onClick={() => toggle(favs, setFavs, m.name)} aria-pressed={favs.includes(m.name)} className={cx("chip", favs.includes(m.name) && "chip-on")}>{favs.includes(m.name) && <Check size={13} />}{m.name}</button>)}</div>
+                </>
+              ) : (
+                <button type="button" onClick={() => setShowPopular(true)} className="btn-outline btn-sm">Also show dishes popular across Nigeria ({popular.length})</button>
+              )}
+            </div>
             <label className="flex items-start gap-3 rounded-2xl border border-line bg-white p-4">
               <input type="checkbox" checked={stock} onChange={(e) => setStock(e.target.checked)} className="mt-0.5 h-4 w-4 accent-palm-600" />
               <span><span className="block text-sm font-semibold">Start my kitchen with common Nigerian staples</span><span className="block text-xs text-ink-mute">Rice, beans, garri, palm oil and more. Untick what you do not have later.</span></span>

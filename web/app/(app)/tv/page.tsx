@@ -42,7 +42,7 @@ export default function KitchenTvPage() {
       <Modal open={!!playing} onClose={() => setPlaying(null)} wide title={playing ? `How to make ${playing.dish}` : ""} subtitle={playing ? `${playing.channel} on YouTube` : undefined}>
         {playing && (
           <div className="space-y-4">
-            <div className="relative aspect-video overflow-hidden rounded-2xl bg-ink"><iframe src={`${embed(playing)}&autoplay=1`} title={playing.title} allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="absolute inset-0 h-full w-full" /></div>
+            <div className="relative aspect-video overflow-hidden rounded-2xl bg-ink"><iframe src={`${embed(playing)}&autoplay=1`} title={playing.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="absolute inset-0 h-full w-full" /></div>
             <p className="text-sm font-semibold">{playing.title}</p>
             <a href={`https://www.youtube.com/watch?v=${playing.videoId}`} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-palm-600 hover:underline">Open on YouTube</a>
           </div>

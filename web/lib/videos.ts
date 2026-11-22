@@ -2,7 +2,14 @@ import { CURATED_VIDEOS, type CookVideo } from "./data/videos";
 
 export type { CookVideo };
 export const thumb = (v: CookVideo) => `https://img.youtube.com/vi/${v.videoId}/hqdefault.jpg`;
-export const embed = (v: CookVideo) => `https://www.youtube-nocookie.com/embed/${v.videoId}?rel=0&modestbranding=1&playsinline=1`;
+/**
+ * In-app player address. YouTube refuses to play embeds that do not say which site they are on,
+ * so the page's origin is passed and the iframe must send a referrer (see VideoPlayer).
+ */
+export const embed = (v: CookVideo) => {
+  const origin = typeof window === "undefined" ? "" : `&origin=${encodeURIComponent(window.location.origin)}`;
+  return `https://www.youtube.com/embed/${v.videoId}?rel=0&modestbranding=1&playsinline=1&enablejsapi=1${origin}`;
+};
 export const youtubeSearch = (dish: string) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`how to cook Nigerian ${dish}`)}`;
 
 const matches = (v: CookVideo, lower: string) => v.match.some((k) => lower.includes(k)) && !(v.exclude ?? []).some((k) => lower.includes(k));

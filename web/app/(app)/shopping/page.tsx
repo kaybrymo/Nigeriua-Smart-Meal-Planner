@@ -2,6 +2,7 @@
 import { Check, MoreHorizontal, Plus, Printer, Search, ShoppingBasket, Store, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { PrintableShoppingList } from "@/components/print-shopping";
 import { useApp } from "@/components/store";
 import { cx, Empty, Field, Modal, Spinner } from "@/components/ui";
 import { naira } from "@/lib/engine/shopping";
@@ -57,6 +58,8 @@ export default function ShoppingPage() {
 
   return (
     <>
+      <PrintableShoppingList items={state.shopping} household={state.household?.name} week={state.plan?.title} />
+      <div className="print:hidden">
       <header className="no-print mb-5 flex items-center justify-between gap-3">
         <div className="min-w-0"><h1 className="truncate text-[22px] font-bold leading-tight sm:text-[28px]">Shopping list</h1><p className="text-xs font-medium text-ink-mute">{state.plan?.title ?? "This week"}</p></div>
         <div className="relative flex shrink-0 items-center gap-2">
@@ -67,7 +70,7 @@ export default function ShoppingPage() {
               <button className="fixed inset-0 z-10 cursor-default" aria-hidden tabIndex={-1} onClick={() => setMenu(false)} />
               <div role="menu" className="anim-pop absolute right-0 top-12 z-20 w-56 overflow-hidden rounded-2xl glass-strong p-1.5 shadow-pop">
                 <button role="menuitem" onClick={() => { setMenu(false); setHideBought((h) => !h); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium hover:bg-sand"><Check size={15} className="text-ink-mute" /> {hideBought ? "Show bought items" : "Hide bought items"}</button>
-                <button role="menuitem" onClick={() => { setMenu(false); window.print(); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium hover:bg-sand"><Printer size={15} className="text-ink-mute" /> Print list</button>
+                <button role="menuitem" onClick={() => { setMenu(false); window.print(); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium hover:bg-sand"><Printer size={15} className="text-ink-mute" /> Print what&apos;s left to buy</button>
               </div>
             </>
           )}
@@ -154,6 +157,7 @@ export default function ShoppingPage() {
           </div>
         </div>
       </Modal>
+      </div>
     </>
   );
 }
