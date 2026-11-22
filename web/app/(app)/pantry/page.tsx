@@ -52,7 +52,7 @@ export default function PantryPage() {
       <header className="mb-5 flex items-center justify-between gap-3">
         <div className="min-w-0"><h1 className="truncate text-[22px] font-bold leading-tight sm:text-[28px]">My kitchen</h1><p className="text-xs font-medium text-ink-mute">{available.length} of {state.pantry.length} items in stock</p></div>
         <div className="flex shrink-0 items-center gap-2">
-          <button onClick={() => setConfirm("resetPantry")} className="grid h-11 w-11 place-items-center rounded-full bg-white shadow-card" aria-label="Reset to common staples" title="Reset to common staples"><RotateCcw size={17} /></button>
+          <button onClick={() => setConfirm("resetPantry")} className="grid h-11 w-11 place-items-center rounded-full glass shadow-card" aria-label="Reset to common staples" title="Reset to common staples"><RotateCcw size={17} /></button>
           <button onClick={openAdd} className="btn-primary"><Plus size={16} /> Add<span className="hidden sm:inline"> foodstuff</span></button>
         </div>
       </header>

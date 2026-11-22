@@ -50,11 +50,11 @@ export default function PlanPage() {
         </div>
         <div className="relative flex shrink-0 items-center gap-2">
           <button onClick={() => setConfirm("regenerateWeek")} disabled={!!busy || !state.slots.length} className="btn-primary hidden sm:inline-flex">{busy === "regenerateWeek" ? <Spinner /> : <RefreshCw size={16} />} Regenerate</button>
-          <button onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-haspopup="menu" aria-label="More actions" className="grid h-11 w-11 place-items-center rounded-full bg-white shadow-card"><MoreHorizontal size={18} /></button>
+          <button onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-haspopup="menu" aria-label="More actions" className="grid h-11 w-11 place-items-center rounded-full glass shadow-card"><MoreHorizontal size={18} /></button>
           {menu && (
             <>
               <button className="fixed inset-0 z-10 cursor-default" aria-hidden tabIndex={-1} onClick={() => setMenu(false)} />
-              <div role="menu" className="anim-pop absolute right-0 top-12 z-20 w-56 overflow-hidden rounded-2xl bg-white p-1.5 shadow-pop">
+              <div role="menu" className="anim-pop absolute right-0 top-12 z-20 w-56 overflow-hidden rounded-2xl glass-strong p-1.5 shadow-pop">
                 {[
                   { icon: RefreshCw, label: "Regenerate this week", on: () => setConfirm("regenerateWeek") },
                   { icon: CalendarPlus, label: "Start a new week", on: () => setConfirm("newWeek") },
@@ -79,7 +79,7 @@ export default function PlanPage() {
                 const on = day === i;
                 return (
                   <button key={n} role="tab" aria-selected={on} aria-label={`${n}${i === today ? ", today" : ""}`} onClick={() => setDay(i)}
-                    className={cx("flex flex-col items-center gap-1 rounded-2xl py-2.5 transition", on ? "bg-palm-600 text-white" : "bg-white text-ink hover:bg-palm-50", i === today && !on && "ring-1 ring-palm-400")}>
+                    className={cx("flex flex-col items-center gap-1 rounded-2xl py-2.5 transition", on ? "bg-palm-600 text-white shadow-[0_8px_20px_-10px_rgb(31_74_51/0.7)]" : "glass text-ink hover:bg-white/80", i === today && !on && "ring-1 ring-palm-400")}>
                     <span className={cx("text-[11px] font-medium", on ? "text-white/70" : "text-ink-mute")}>{n.slice(0, 3)}</span>
                     <span className="text-lg font-bold leading-none">{d ? d.getUTCDate() : i + 1}</span>
                     <span className={cx("h-1.5 w-1.5 rounded-full", on ? "bg-lime-400" : dot(i))} />

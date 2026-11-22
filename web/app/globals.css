@@ -3,7 +3,8 @@
 @import "@fontsource-variable/fraunces";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  /* iPhone feel: Apple devices use their own San Francisco font; everyone else gets Plus Jakarta Sans. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Fraunces Variable", ui-serif, Georgia, serif;
 
   /* Forest green: the brand colour. 600 is the main surface for buttons and the hero card. */
@@ -28,77 +29,107 @@
   --color-gold-100: #fbf0c8;
   --color-gold-400: #f2c94c;
   --color-gold-600: #a16207;
-  --color-ivory: #f3f1e8;
-  --color-sand: #eae7db;
-  --color-line: #e0dccd;
+  --color-ivory: #f2f1ea;
+  --color-sand: #e9e7de;
+  --color-line: #dcd9cc;
   --color-ink: #17201a;
   --color-ink-soft: #4b554d;
-  --color-ink-mute: #6f786f;
+  --color-ink-mute: #6b746c;
   --color-danger: #b42318;
   --color-danger-soft: #fef3f2;
 
-  --shadow-card: 0 1px 2px rgb(23 32 26 / 0.04), 0 10px 28px -18px rgb(23 32 26 / 0.18);
-  --shadow-pop: 0 24px 60px -20px rgb(14 34 24 / 0.45);
+  --shadow-card: 0 1px 1px rgb(23 32 26 / 0.03), 0 12px 32px -20px rgb(23 32 26 / 0.22);
+  --shadow-pop: 0 30px 70px -24px rgb(14 34 24 / 0.5);
 }
 
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
 body {
-  background: var(--color-ivory);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  font-feature-settings: "ss01", "cv11";
+  /* Soft colour wash behind everything, so the frosted glass panels have something to blur. */
+  background-color: var(--color-ivory);
+  background-image:
+    radial-gradient(60rem 40rem at -10% -10%, rgb(200 238 85 / 0.28), transparent 60%),
+    radial-gradient(50rem 36rem at 110% 0%, rgb(95 138 108 / 0.22), transparent 60%),
+    radial-gradient(56rem 40rem at 50% 115%, rgb(242 201 76 / 0.16), transparent 60%);
+  background-attachment: fixed;
 }
-h1, h2, h3 { letter-spacing: -0.02em; }
-/* Numbers and titles stay in the sans face; the serif is kept for greetings only. */
+h1, h2, h3 { letter-spacing: -0.022em; }
 .display { letter-spacing: -0.02em; font-weight: 700; }
 .serif { font-family: var(--font-display); letter-spacing: -0.015em; }
 ::selection { background: var(--color-lime-300); }
-:focus-visible { outline: 2px solid var(--color-palm-600); outline-offset: 2px; border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--color-palm-600); outline-offset: 2px; border-radius: 10px; }
 
 @layer components {
   .btn, .btn-primary, .btn-accent, .btn-outline, .btn-ghost, .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition
-      disabled:cursor-not-allowed disabled:opacity-55 select-none whitespace-nowrap;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-[15px] font-semibold
+      transition duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 select-none whitespace-nowrap;
   }
-  .btn-primary { @apply bg-palm-600 text-white hover:bg-palm-700 active:bg-palm-800; }
-  .btn-accent { @apply bg-lime-400 text-palm-900 hover:bg-lime-500; }
-  .btn-outline { @apply border border-line bg-white text-ink hover:border-palm-400 hover:bg-palm-50; }
-  .btn-ghost { @apply text-ink-soft hover:bg-sand hover:text-ink; }
-  .btn-danger { @apply border border-red-200 bg-white text-danger hover:bg-danger-soft; }
-  .btn-sm { @apply px-3.5 py-1.5 text-xs; }
-  .card { @apply rounded-3xl border border-white bg-white shadow-card; }
+  .btn-primary { @apply bg-palm-600 text-white shadow-[0_8px_20px_-10px_rgb(31_74_51/0.7)] hover:bg-palm-700; }
+  .btn-accent { @apply bg-lime-400 text-palm-900 shadow-[0_8px_20px_-12px_rgb(120_160_20/0.8)] hover:bg-lime-500; }
+  .btn-outline { @apply border border-white/70 bg-white/60 text-ink backdrop-blur-xl hover:bg-white/85; }
+  .btn-ghost { @apply text-ink-soft hover:bg-white/60 hover:text-ink; }
+  .btn-danger { @apply border border-red-200/80 bg-white/60 text-danger backdrop-blur-xl hover:bg-danger-soft; }
+  .btn-sm { @apply min-h-9 px-3.5 py-1.5 text-[13px]; }
+
+  /* Frosted glass card: translucent white over the colour wash, with a bright edge like iOS panels. */
+  .card {
+    @apply rounded-[26px] border border-white/70 bg-white/62 shadow-card backdrop-blur-2xl backdrop-saturate-150;
+  }
+  .glass { @apply border border-white/70 bg-white/55 backdrop-blur-2xl backdrop-saturate-150; }
+  .glass-strong { @apply border border-white/80 bg-white/80 backdrop-blur-2xl backdrop-saturate-150; }
+
   .input {
-    @apply w-full rounded-2xl border border-line bg-white px-4 py-2.5 text-sm text-ink placeholder:text-ink-mute/70
-      transition focus:border-palm-600 focus:outline-none focus:ring-4 focus:ring-palm-100 disabled:bg-sand;
+    @apply min-h-11 w-full rounded-2xl border border-white/80 bg-white/70 px-4 py-2.5 text-[15px] text-ink backdrop-blur-xl
+      placeholder:text-ink-mute/70 transition focus:border-palm-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-palm-100 disabled:bg-sand;
   }
   .input-error { @apply border-red-400 focus:border-red-500 focus:ring-red-100; }
   .label { @apply mb-1.5 block text-[13px] font-semibold text-ink; }
-  .chip { @apply inline-flex items-center gap-1 rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-semibold text-ink-soft transition hover:border-palm-400; }
-  .chip-on { @apply border-palm-600 bg-palm-600 text-white hover:border-palm-700; }
+  .chip { @apply inline-flex min-h-9 items-center gap-1 rounded-full border border-white/70 bg-white/60 px-3.5 py-1.5 text-[13px] font-semibold text-ink-soft backdrop-blur-xl transition hover:bg-white/90; }
+  .chip-on { @apply border-palm-600 bg-palm-600 text-white hover:bg-palm-700; }
   .badge { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide; }
-  .eyebrow { @apply text-[11px] font-bold uppercase tracking-[0.12em] text-ink-mute; }
+  .eyebrow { @apply text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-mute; }
 }
 
-/* Dark green panel used on the sign-in pages and the dashboard hero. */
-.adire {
-  background-color: var(--color-palm-700);
+/* Dark green frosted panel: the sign-in side panel, dashboard hero, wallet card. */
+.adire, .glass-dark {
+  background-color: rgb(26 61 42 / 0.92);
   background-image:
-    radial-gradient(circle at 12% 8%, rgb(200 238 85 / 0.16), transparent 40%),
-    radial-gradient(circle at 92% 96%, rgb(200 238 85 / 0.1), transparent 44%);
+    radial-gradient(circle at 12% 0%, rgb(200 238 85 / 0.22), transparent 42%),
+    radial-gradient(circle at 100% 100%, rgb(200 238 85 / 0.12), transparent 46%),
+    linear-gradient(160deg, rgb(255 255 255 / 0.06), transparent 40%);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 24px 60px -28px rgb(14 34 24 / 0.7);
+  backdrop-filter: blur(24px) saturate(150%);
 }
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+/* iOS-style motion: a quick spring for things appearing, a slide-up for sheets. */
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-.anim-pop { animation: pop 0.18s ease-out; }
-.anim-fade { animation: fade 0.15s ease-out; }
-@media (prefers-reduced-motion: reduce) { .anim-pop, .anim-fade { animation: none; } html { scroll-behavior: auto; } }
+@keyframes sheet { from { transform: translateY(100%); } to { transform: none; } }
+.anim-pop { animation: pop 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.15); }
+.anim-fade { animation: fade 0.2s ease-out; }
+.anim-sheet { animation: sheet 0.36s cubic-bezier(0.2, 0.9, 0.3, 1); }
+@media (min-width: 640px) { .anim-sheet { animation: pop 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.15); } }
+@media (prefers-reduced-motion: reduce) {
+  .anim-pop, .anim-fade, .anim-sheet { animation: none; }
+  html { scroll-behavior: auto; }
+  .btn, .btn-primary, .btn-accent, .btn-outline, .btn-ghost, .btn-danger { transition: none; }
+}
+
+/* Browsers without backdrop blur get solid panels so text stays readable. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card, .glass, .glass-strong { background-color: rgb(255 255 255 / 0.96); }
+}
 
 @media print {
   .no-print { display: none !important; }
   body { background: white; }
-  .card { box-shadow: none; break-inside: avoid; }
+  .card { box-shadow: none; break-inside: avoid; background: white; backdrop-filter: none; }
 }

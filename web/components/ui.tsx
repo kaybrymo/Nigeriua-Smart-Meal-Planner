@@ -37,18 +37,19 @@ export function Modal({ open, onClose, title, subtitle, children, footer, wide =
   if (!open) return null;
   return (
     <div className="no-print fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
-      <div className="anim-fade absolute inset-0 bg-palm-900/50 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="anim-fade absolute inset-0 bg-palm-900/35 backdrop-blur-md" onClick={onClose} />
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId}
-        className={cx("anim-pop relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-pop outline-none sm:rounded-3xl", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
-        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
+        className={cx("anim-sheet glass-strong relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[30px] pb-[env(safe-area-inset-bottom)] shadow-pop outline-none sm:rounded-[30px] sm:pb-0", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
+        <span aria-hidden className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-ink/15 sm:hidden" />
+        <div className="flex items-start justify-between gap-4 border-b border-ink/5 px-5 py-4 sm:px-6">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-xl font-semibold text-ink">{title}</h2>
+            <h2 id={titleId} className="text-[20px] font-bold text-ink">{title}</h2>
             {subtitle && <p className="mt-0.5 text-sm text-ink-mute">{subtitle}</p>}
           </div>
-          <button onClick={onClose} className="btn-ghost -mr-2 rounded-full p-2" aria-label="Close"><X size={18} /></button>
+          <button onClick={onClose} className="-mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink/5 text-ink-soft transition hover:bg-ink/10 active:scale-95" aria-label="Close"><X size={17} /></button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
-        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-ivory px-5 py-3.5 sm:px-6">{footer}</div>}
+        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink/5 bg-white/40 px-5 py-3.5 sm:px-6">{footer}</div>}
       </div>
     </div>
   );
@@ -69,7 +70,7 @@ export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?:
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
-        <h1 className="text-[26px] font-bold leading-tight text-ink sm:text-[32px]">{title}</h1>
+        <h1 className="text-[30px] font-bold leading-tight tracking-tight text-ink sm:text-[34px]">{title}</h1>
         {description && <p className="mt-1.5 max-w-2xl text-sm text-ink-soft">{description}</p>}
       </div>
       {actions && <div className="no-print flex flex-wrap items-center gap-2">{actions}</div>}

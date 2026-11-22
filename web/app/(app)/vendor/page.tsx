@@ -161,7 +161,7 @@ export default function VendorPage() {
         <Stat label="Products listed" value={state.inventory.length} tone="ink" />
         <Stat label="Completed sales" value={naira(revenue)} tone="gold" />
       </div>
-      <div role="tablist" className="my-6 flex gap-1 rounded-xl bg-sand p-1 sm:w-fit">{(["Orders", "Inventory", "Business"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("flex-1 rounded-lg px-5 py-2 text-sm font-semibold transition", tab === t ? "bg-white shadow-sm" : "text-ink-mute hover:text-ink")}>{t}</button>)}</div>
+      <div role="tablist" className="glass my-6 flex gap-1 rounded-full p-1 sm:w-fit">{(["Orders", "Inventory", "Business"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("min-h-9 flex-1 rounded-full px-5 py-2 text-sm font-semibold transition", tab === t ? "bg-white text-ink shadow-sm" : "text-ink-mute hover:text-ink")}>{t}</button>)}</div>
 
       {tab === "Orders" && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3">

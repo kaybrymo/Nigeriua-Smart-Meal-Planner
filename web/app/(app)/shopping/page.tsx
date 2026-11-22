@@ -61,11 +61,11 @@ export default function ShoppingPage() {
         <div className="min-w-0"><h1 className="truncate text-[22px] font-bold leading-tight sm:text-[28px]">Shopping list</h1><p className="text-xs font-medium text-ink-mute">{state.plan?.title ?? "This week"}</p></div>
         <div className="relative flex shrink-0 items-center gap-2">
           <button onClick={() => setAdding(true)} className="btn-primary"><Plus size={16} /> <span className="hidden sm:inline">Add item</span><span className="sm:hidden">Add</span></button>
-          <button onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-haspopup="menu" aria-label="More actions" className="grid h-11 w-11 place-items-center rounded-full bg-white shadow-card"><MoreHorizontal size={18} /></button>
+          <button onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-haspopup="menu" aria-label="More actions" className="grid h-11 w-11 place-items-center rounded-full glass shadow-card"><MoreHorizontal size={18} /></button>
           {menu && (
             <>
               <button className="fixed inset-0 z-10 cursor-default" aria-hidden tabIndex={-1} onClick={() => setMenu(false)} />
-              <div role="menu" className="anim-pop absolute right-0 top-12 z-20 w-56 overflow-hidden rounded-2xl bg-white p-1.5 shadow-pop">
+              <div role="menu" className="anim-pop absolute right-0 top-12 z-20 w-56 overflow-hidden rounded-2xl glass-strong p-1.5 shadow-pop">
                 <button role="menuitem" onClick={() => { setMenu(false); setHideBought((h) => !h); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium hover:bg-sand"><Check size={15} className="text-ink-mute" /> {hideBought ? "Show bought items" : "Hide bought items"}</button>
                 <button role="menuitem" onClick={() => { setMenu(false); window.print(); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium hover:bg-sand"><Printer size={15} className="text-ink-mute" /> Print list</button>
               </div>

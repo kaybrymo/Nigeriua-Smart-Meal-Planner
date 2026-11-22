@@ -107,7 +107,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh lg:pl-[284px]">
-      <aside className="no-print fixed inset-y-3 left-3 z-30 hidden w-[260px] flex-col overflow-hidden rounded-[28px] bg-white shadow-card lg:flex">
+      <aside className="glass no-print fixed inset-y-3 left-3 z-30 hidden w-[260px] flex-col overflow-hidden rounded-[30px] shadow-card lg:flex">
         <div className="px-5 pb-1 pt-5"><Link href="/home"><Logo /></Link></div>
         <NavBody />
         <UserCard />
@@ -118,7 +118,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-palm-600 text-xs font-bold text-lime-300">{initials}</span>
           <span className="min-w-0 leading-tight"><span className="block truncate text-sm font-semibold">{state.household?.name ?? state.user.name}</span><span className="block truncate text-[11px] text-ink-mute">Smart Meal Planner</span></span>
         </Link>
-        <button onClick={() => setOpen(true)} className="relative grid h-11 w-11 place-items-center rounded-full bg-white text-ink shadow-card" aria-label={`Open menu${unread ? `, ${unread} unread notifications` : ""}`}>
+        <button onClick={() => setOpen(true)} className="relative grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label={`Open menu${unread ? `, ${unread} unread notifications` : ""}`}>
           <Menu size={18} />
           {!!unread && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-suya-600 ring-2 ring-white" />}
         </button>
@@ -126,8 +126,8 @@ export function Shell({ children }: { children: ReactNode }) {
 
       {open && (
         <div className="no-print fixed inset-0 z-40 lg:hidden">
-          <div className="anim-fade absolute inset-0 bg-palm-900/50" onClick={() => setOpen(false)} />
-          <div className="anim-pop absolute inset-y-0 right-0 flex w-[86%] max-w-[320px] flex-col bg-white shadow-pop">
+          <div className="anim-fade absolute inset-0 bg-palm-900/35 backdrop-blur-md" onClick={() => setOpen(false)} />
+          <div className="anim-pop glass-strong absolute inset-y-2 right-2 flex w-[86%] max-w-[320px] flex-col overflow-hidden rounded-[30px] shadow-pop">
             <div className="flex items-center justify-between border-b border-line px-5 py-4">
               <span className="text-lg font-bold">Menu</span>
               <button onClick={() => setOpen(false)} className="rounded-full p-2 text-ink-soft hover:bg-sand" aria-label="Close menu"><X size={18} /></button>
@@ -141,7 +141,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <main className="mx-auto w-full min-w-0 max-w-[1180px] overflow-x-clip px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-14 lg:pt-10">{children}</main>
 
       <nav className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden" aria-label="Quick">
-        <div className="pointer-events-auto flex w-full max-w-[380px] items-center justify-between rounded-full bg-white p-1.5 shadow-pop">
+        <div className="glass-strong pointer-events-auto flex w-full max-w-[380px] items-center justify-between rounded-full p-1.5 shadow-pop">
           {MOBILE_LEFT.map(tab)}
           <Link href="/pantry" aria-current={pathname === "/pantry" ? "page" : undefined} aria-label="My kitchen and AI chef"
             className={cx("grid h-12 w-12 shrink-0 place-items-center rounded-full transition", pathname === "/pantry" ? "bg-lime-400 text-palm-900" : "bg-palm-700 text-lime-400 hover:bg-palm-800")}><Sparkles size={20} /></Link>
