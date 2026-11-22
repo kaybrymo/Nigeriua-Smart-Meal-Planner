@@ -35,8 +35,30 @@ export async function moveMoney(d: Db, userId: string, amountKobo: number, type:
 export class InsufficientFunds extends Error {}
 
 // ---------- settings ----------
-export type RewardSettings = { referrerRewardKobo: number; friendRewardKobo: number; minTopupKobo: number };
-const DEFAULTS: RewardSettings = { referrerRewardKobo: 500_00, friendRewardKobo: 200_00, minTopupKobo: 1_000_00 };
+export type RewardSettings = {
+  referrerRewardKobo: number; friendRewardKobo: number; minTopupKobo: number;
+  /** Platform commission on each completed sale, in basis points (500 = 5%). */
+  commissionBps: number;
+  /** Bank transfer fee charged to the vendor per withdrawal, by amount: up to ₦5,000, up to ₦50,000, above ₦50,000. */
+  feeSmallKobo: number; feeMidKobo: number; feeLargeKobo: number;
+};
+const DEFAULTS: RewardSettings = {
+  referrerRewardKobo: 500_00, friendRewardKobo: 200_00, minTopupKobo: 1_000_00,
+  commissionBps: 500, feeSmallKobo: 10_00, feeMidKobo: 25_00, feeLargeKobo: 50_00,
+};
+
+/** Commission on a sale, rounded to the nearest kobo. */
+export const commissionOn = (kobo: number, bps: number) => Math.round((kobo * bps) / 10_000);
+/** Transfer fee for a withdrawal of this size. */
+export const transferFee = (kobo: number, s: RewardSettings) => (kobo <= 5_000_00 ? s.feeSmallKobo : kobo <= 50_000_00 ? s.feeMidKobo : s.feeLargeKobo);
+
+/** Records money the platform keeps. Idempotent by reference. */
+export async function recordPlatformEarning(d: Db, type: "COMMISSION" | "TRANSFER_FEE", amountKobo: number, reference: string, description: string,
+  link: { orderId?: string; withdrawalId?: string } = {}): Promise<void> {
+  if (amountKobo <= 0) return;
+  await d.run("INSERT INTO platform_earnings (id, type, amount_kobo, reference, related_order_id, related_withdrawal_id, description) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (reference) DO NOTHING",
+    [newId(), type, amountKobo, reference, link.orderId ?? null, link.withdrawalId ?? null, description]);
+}
 
 export async function rewardSettings(d: Db): Promise<RewardSettings> {
   const rows = await d.q<{ key: string; value: string }>("SELECT key, value FROM app_settings WHERE key = ANY($1)", [Object.keys(DEFAULTS)]);

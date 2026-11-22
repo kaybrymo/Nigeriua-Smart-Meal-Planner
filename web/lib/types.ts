@@ -50,14 +50,14 @@ export type Order = {
   finalTotal: number; isDemo: boolean; createdAt: string; updatedAt: string; acceptedAt: string | null; readyAt: string | null;
   completedAt: string | null; items: OrderItem[];
   /** UNPAID, PAID (held until the order is completed), PAID_OUT (released to the vendor) or REFUNDED. */
-  paymentStatus: string; paidKobo: number;
+  paymentStatus: string; paidKobo: number; commissionKobo: number;
 };
 export type Notification = {
   id: string; type: string; title: string; message: string; relatedOrderId: string | null; vendorName: string | null;
   vendorPhone: string | null; pickupLocation: string | null; dispatchName: string | null; dispatchPhone: string | null;
   dispatchReference: string | null; orderStatus: string | null; isRead: boolean; createdAt: string;
 };
-export type Withdrawal = { id: string; amountKobo: number; status: string; bankName: string; accountNumber: string; accountName: string; failureReason: string | null; createdAt: string; completedAt: string | null; vendorName?: string; userEmail?: string };
+export type Withdrawal = { id: string; amountKobo: number; feeKobo: number; status: string; bankName: string; accountNumber: string; accountName: string; failureReason: string | null; createdAt: string; completedAt: string | null; vendorName?: string; userEmail?: string };
 export type WalletTransaction = { id: string; type: string; amountKobo: number; balanceAfterKobo: number; description: string; relatedOrderId: string | null; createdAt: string };
 export type SessionUser = { id: string; email: string; name: string; role: "user" | "admin"; onboarded: boolean };
 
@@ -80,7 +80,7 @@ export type AppState = {
     providers: ("paystack" | "flutterwave")[];
     referralCode: string;
     referrals: { name: string; status: string; rewardKobo: number; createdAt: string }[];
-    rewards: { referrerRewardKobo: number; friendRewardKobo: number; minTopupKobo: number };
+    rewards: { referrerRewardKobo: number; friendRewardKobo: number; minTopupKobo: number; commissionBps: number; feeSmallKobo: number; feeMidKobo: number; feeLargeKobo: number };
     /** Bank withdrawals. Only present for users who own a vendor business. */
     payout: null | {
       provider: "paystack" | "flutterwave" | null;
@@ -108,6 +108,7 @@ export type AppState = {
     stats: { users: number; households: number; plans: number; orders: number; vendors: number };
     users: { id: string; email: string; name: string; role: string; createdAt: string }[];
     withdrawals: Withdrawal[];
+    earnings: { commissionKobo: number; feesKobo: number; last30CommissionKobo: number };
   };
 };
 

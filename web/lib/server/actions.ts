@@ -9,7 +9,7 @@ import { DAY_NAMES, type Household, type InventoryItem, type MealSlot, type Orde
 import { askGemini, encryptSecret } from "./gemini";
 import { isDemoTester, loadCatalog, resolveVendor } from "./state";
 import { finishWithdrawal, payoutProvider, WITHDRAW_MAX_KOBO, WITHDRAW_MIN_KOBO, withdrawableKobo } from "./payouts";
-import { InsufficientFunds, moveMoney, nairaText, toKobo } from "./wallet";
+import { commissionOn, InsufficientFunds, moveMoney, nairaText, recordPlatformEarning, rewardSettings, toKobo, transferFee } from "./wallet";
 
 export class ActionError extends Error {}
 const fail = (msg: string): never => { throw new ActionError(msg); };
@@ -210,9 +210,16 @@ async function settleOrderMoney(d: Db, orderId: string, status: string): Promise
   if (!o || o.paymentStatus !== "PAID" || o.paidKobo <= 0) return;
   const no = `#ORD-${shortId(orderId)}`;
   if ((status === "COMPLETED" || status === "DELIVERED") && o.vendorUserId) {
-    await moveMoney(d, o.vendorUserId, o.paidKobo, "ORDER_PAYOUT", `Payment received for order ${no}`, { reference: `ORDER-${orderId}-payout`, orderId });
-    await d.run("UPDATE shopping_requests SET payment_status = 'PAID_OUT' WHERE id = $1", [orderId]);
-    await notify(d, o.vendorUserId, "Payment released", `${nairaText(o.paidKobo)} for Order ${no} is now in your wallet.`, { type: "SYSTEM", relatedOrderId: orderId });
+    const s = await rewardSettings(d);
+    const commission = Math.min(o.paidKobo, commissionOn(o.paidKobo, s.commissionBps));
+    const net = o.paidKobo - commission;
+    if (net > 0) {
+      const desc = commission ? `Payment for order ${no} (${nairaText(o.paidKobo)} less ${s.commissionBps / 100}% commission)` : `Payment received for order ${no}`;
+      await moveMoney(d, o.vendorUserId, net, "ORDER_PAYOUT", desc, { reference: `ORDER-${orderId}-payout`, orderId });
+    }
+    await recordPlatformEarning(d, "COMMISSION", commission, `ORDER-${orderId}-commission`, `${s.commissionBps / 100}% commission on order ${no}`, { orderId });
+    await d.run("UPDATE shopping_requests SET payment_status = 'PAID_OUT', commission_kobo = $2 WHERE id = $1", [orderId, commission]);
+    await notify(d, o.vendorUserId, "Payment released", `${nairaText(net)} for Order ${no} is now in your wallet${commission ? ` (${nairaText(o.paidKobo)} less ${nairaText(commission)} platform commission)` : ""}.`, { type: "SYSTEM", relatedOrderId: orderId });
   } else if (status === "REJECTED") {
     await moveMoney(d, o.userId, o.paidKobo, "ORDER_REFUND", `Refund for declined order ${no}`, { reference: `ORDER-${orderId}-refund`, orderId });
     await d.run("UPDATE shopping_requests SET payment_status = 'REFUNDED' WHERE id = $1", [orderId]);
@@ -458,13 +465,15 @@ export const handlers: Record<string, Handler> = {
     if (kobo < WITHDRAW_MIN_KOBO || kobo > WITHDRAW_MAX_KOBO) fail(`Withdraw between ${nairaText(WITHDRAW_MIN_KOBO)} and ${nairaText(WITHDRAW_MAX_KOBO)} at a time.`);
     const available = await withdrawableKobo(c.d, c.user.id);
     if (kobo > available) fail(`You can withdraw up to ${nairaText(available)}. Only money earned from completed sales can be sent to a bank.`);
+    const fee = transferFee(kobo, await rewardSettings(c.d));
+    if (fee >= kobo) fail("The amount is too small to cover the transfer fee.");
     const id = newId();
     await c.d.run(
-      "INSERT INTO withdrawals (id, user_id, amount_kobo, reference, bank_code, bank_name, account_number, account_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-      [id, c.user.id, kobo, `NSMPWD${id.replace(/-/g, "").slice(0, 20)}`, bank.bankCode, bank.bankName, bank.accountNumber, bank.accountName]);
+      "INSERT INTO withdrawals (id, user_id, amount_kobo, fee_kobo, reference, bank_code, bank_name, account_number, account_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+      [id, c.user.id, kobo, fee, `NSMPWD${id.replace(/-/g, "").slice(0, 20)}`, bank.bankCode, bank.bankName, bank.accountNumber, bank.accountName]);
     await moveMoney(c.d, c.user.id, -kobo, "WITHDRAWAL", `Withdrawal to ${bank.bankName} ${bank.accountNumber.slice(-4)}`, { reference: `WD-${id}-hold` });
     const admins = await c.d.q<{ id: string }>("SELECT id FROM users WHERE role = 'admin'");
-    for (const a of admins) await notify(c.d, a.id, "Withdrawal waiting for approval", `${nairaText(kobo)} to ${bank.accountName} (${bank.bankName}). Approve it in Admin → Withdrawals.`, { type: "SYSTEM" });
+    for (const a of admins) await notify(c.d, a.id, "Withdrawal waiting for approval", `${nairaText(kobo - fee)} to ${bank.accountName} (${bank.bankName}), after a ${nairaText(fee)} transfer fee. Approve it in Admin → Withdrawals.`, { type: "SYSTEM" });
   },
   async cancelWithdrawal(c, p) {
     const w = await c.d.one<{ id: string }>("SELECT id FROM withdrawals WHERE id = $1 AND user_id = $2 AND status = 'PENDING_APPROVAL'", [str(p, "id"), c.user.id]);
@@ -483,6 +492,12 @@ export const handlers: Record<string, Handler> = {
       friendRewardKobo: toKobo(num(p, "friendReward", 0, 100_000)),
       minTopupKobo: toKobo(num(p, "minTopup", 100, 500_000)),
     };
+    if (p.commissionPercent !== undefined) {
+      vals.commissionBps = Math.round(num(p, "commissionPercent", 0, 50) * 100);
+      vals.feeSmallKobo = toKobo(num(p, "feeSmall", 0, 1_000));
+      vals.feeMidKobo = toKobo(num(p, "feeMid", 0, 1_000));
+      vals.feeLargeKobo = toKobo(num(p, "feeLarge", 0, 1_000));
+    }
     for (const [k, v] of Object.entries(vals)) {
       await c.d.run("INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [k, String(v)]);
     }

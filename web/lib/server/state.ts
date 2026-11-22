@@ -46,7 +46,7 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
     d.q("SELECT id, name, category, quantity, is_available, created_at FROM pantry_items WHERE user_id = $1 ORDER BY category, name", [user.id]),
     d.q("SELECT * FROM meal_history WHERE user_id = $1 ORDER BY created_at DESC LIMIT 150", [user.id]),
     d.q("SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 80", [user.id]),
-    d.q<Omit<Order, "items">>("SELECT *, paid_kobo::float8 AS paid_kobo FROM shopping_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 60", [user.id]),
+    d.q<Omit<Order, "items">>("SELECT *, paid_kobo::float8 AS paid_kobo, commission_kobo::float8 AS commission_kobo FROM shopping_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 60", [user.id]),
     resolveVendor(d, user, actingVendorId),
   ]);
   const own = await d.one<{ has: boolean }>("SELECT gemini_key_enc IS NOT NULL AS has FROM users WHERE id = $1", [user.id]);
@@ -63,7 +63,7 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
     provider: payoutProvider(),
     bank: await d.one<{ bankCode: string; bankName: string; accountNumber: string; accountName: string }>("SELECT bank_code, bank_name, account_number, account_name FROM bank_accounts WHERE user_id = $1", [user.id]),
     withdrawableKobo: await withdrawableKobo(d, user.id),
-    withdrawals: await d.q("SELECT id, amount_kobo::float8 AS amount_kobo, status, bank_name, account_number, account_name, failure_reason, created_at, completed_at FROM withdrawals WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30", [user.id]),
+    withdrawals: await d.q("SELECT id, amount_kobo::float8 AS amount_kobo, fee_kobo::float8 AS fee_kobo, status, bank_name, account_number, account_name, failure_reason, created_at, completed_at FROM withdrawals WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30", [user.id]),
   } : null;
   const wallet = { balanceKobo: bal?.balance ?? 0, transactions, providers: enabledProviders(), referralCode, referrals, rewards, payout };
   const [slots, shopping, orders, inventory, vendorOrderRows] = await Promise.all([
@@ -73,8 +73,8 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
     vendor ? d.q<InventoryItem>("SELECT * FROM vendor_inventory WHERE vendor_id = $1 ORDER BY category, product_name", [vendor.id]) : [],
     vendor
       ? isDemoTester(user, vendor)
-        ? d.q<Omit<Order, "items">>("SELECT *, paid_kobo::float8 AS paid_kobo FROM shopping_requests WHERE vendor_id = $1 AND user_id = $2 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id, user.id])
-        : d.q<Omit<Order, "items">>("SELECT *, paid_kobo::float8 AS paid_kobo FROM shopping_requests WHERE vendor_id = $1 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id])
+        ? d.q<Omit<Order, "items">>("SELECT *, paid_kobo::float8 AS paid_kobo, commission_kobo::float8 AS commission_kobo FROM shopping_requests WHERE vendor_id = $1 AND user_id = $2 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id, user.id])
+        : d.q<Omit<Order, "items">>("SELECT *, paid_kobo::float8 AS paid_kobo, commission_kobo::float8 AS commission_kobo FROM shopping_requests WHERE vendor_id = $1 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id])
       : [],
   ]);
   const vendorOrders = await withItems(d, vendorOrderRows);
@@ -89,10 +89,15 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
                 (SELECT count(*)::int FROM weekly_plans) AS plans, (SELECT count(*)::int FROM shopping_requests) AS orders,
                 (SELECT count(*)::int FROM vendors) AS vendors`),
     ]);
-    const withdrawals = await d.q<Withdrawal>(`SELECT w.id, w.amount_kobo::float8 AS amount_kobo, w.status, w.bank_name, w.account_number, w.account_name, w.failure_reason, w.created_at, w.completed_at,
+    const withdrawals = await d.q<Withdrawal>(`SELECT w.id, w.amount_kobo::float8 AS amount_kobo, w.fee_kobo::float8 AS fee_kobo, w.status, w.bank_name, w.account_number, w.account_name, w.failure_reason, w.created_at, w.completed_at,
         u.email AS user_email, COALESCE((SELECT business_name FROM vendors v WHERE v.user_id = w.user_id AND NOT v.is_demo ORDER BY created_at LIMIT 1), u.name) AS vendor_name
       FROM withdrawals w JOIN users u ON u.id = w.user_id ORDER BY (w.status IN ('PENDING_APPROVAL','PROCESSING')) DESC, w.created_at DESC LIMIT 100`);
-    admin = { withdrawals, vendors, users, stats: stats ?? { users: 0, households: 0, plans: 0, orders: 0, vendors: 0 } };
+    const earnings = (await d.one<{ commissionKobo: number; feesKobo: number; last30CommissionKobo: number }>(
+      `SELECT COALESCE(sum(amount_kobo) FILTER (WHERE type = 'COMMISSION'), 0)::float8 AS commission_kobo,
+              COALESCE(sum(amount_kobo) FILTER (WHERE type = 'TRANSFER_FEE'), 0)::float8 AS fees_kobo,
+              COALESCE(sum(amount_kobo) FILTER (WHERE type = 'COMMISSION' AND created_at > now() - interval '30 days'), 0)::float8 AS last30_commission_kobo
+       FROM platform_earnings`)) ?? { commissionKobo: 0, feesKobo: 0, last30CommissionKobo: 0 };
+    admin = { earnings, withdrawals, vendors, users, stats: stats ?? { users: 0, households: 0, plans: 0, orders: 0, vendors: 0 } };
   }
 
   return {

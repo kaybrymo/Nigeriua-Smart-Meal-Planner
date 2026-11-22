@@ -78,6 +78,8 @@ export function WithdrawCard() {
   const n = Number(amount);
   const kobo = Math.round(n * 100);
   const valid = Number.isFinite(n) && kobo >= 1_000_00 && kobo <= Math.min(p.withdrawableKobo, 1_000_000_00);
+  const r = state.wallet.rewards;
+  const fee = kobo <= 5_000_00 ? r.feeSmallKobo : kobo <= 50_000_00 ? r.feeMidKobo : r.feeLargeKobo;
 
   return (
     <section className="card p-5" aria-label="Withdraw to bank">
@@ -108,7 +110,7 @@ export function WithdrawCard() {
             return (
               <li key={w.id} className="flex items-center gap-3 rounded-2xl bg-white/50 p-2.5 text-sm">
                 <s.icon size={16} className="shrink-0 text-ink-mute" />
-                <div className="min-w-0 flex-1"><p className="font-semibold">{money(w.amountKobo)}</p><p className="truncate text-xs text-ink-mute"><When iso={w.createdAt} />{w.failureReason ? ` · ${w.failureReason}` : ""}</p></div>
+                <div className="min-w-0 flex-1"><p className="font-semibold">{money(w.amountKobo - w.feeKobo)}{w.feeKobo > 0 && <span className="ml-1 text-xs font-normal text-ink-mute">after {money(w.feeKobo)} fee</span>}</p><p className="truncate text-xs text-ink-mute"><When iso={w.createdAt} />{w.failureReason ? ` · ${w.failureReason}` : ""}</p></div>
                 <span className={cx("badge shrink-0", s.cls)}>{s.label}</span>
                 {w.status === "PENDING_APPROVAL" && <button onClick={() => act("cancelWithdrawal", { id: w.id }, { success: "Withdrawal cancelled. The money is back in your wallet." })} disabled={!!busy} className="btn-ghost btn-sm shrink-0">Cancel</button>}
               </li>
@@ -125,7 +127,14 @@ export function WithdrawCard() {
         <Field label="Amount in naira" hint={`Between ₦1,000 and ${money(Math.min(p.withdrawableKobo, 1_000_000_00))}.`} error={amount && !valid ? "Enter an amount within the range shown." : undefined}>
           <input className="input text-lg font-semibold" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))} />
         </Field>
-        <p className="mt-4 text-xs leading-relaxed text-ink-mute">The amount leaves your wallet now and is sent after a quick check by our team, usually within one working day. If it cannot be sent, the money comes straight back to your wallet.</p>
+        {valid && (
+          <dl className="mt-4 space-y-1.5 rounded-2xl bg-sand/60 p-4 text-sm">
+            <div className="flex justify-between"><dt className="text-ink-soft">From your wallet</dt><dd className="font-semibold">{money(kobo)}</dd></div>
+            <div className="flex justify-between"><dt className="text-ink-soft">Bank transfer fee</dt><dd className="font-semibold">−{money(fee)}</dd></div>
+            <div className="flex justify-between border-t border-ink/10 pt-1.5"><dt className="font-semibold">You receive</dt><dd className="text-base font-bold text-palm-700">{money(kobo - fee)}</dd></div>
+          </dl>
+        )}
+        <p className="mt-4 text-xs leading-relaxed text-ink-mute">Transfer fee: {money(r.feeSmallKobo)} up to ₦5,000, {money(r.feeMidKobo)} up to ₦50,000, {money(r.feeLargeKobo)} above. The amount leaves your wallet now and is sent after a quick check by our team, usually within one working day. If it cannot be sent, the money comes straight back to your wallet.</p>
       </Modal>
     </section>
   );
@@ -157,7 +166,7 @@ export function AdminWithdrawals({ items }: { items: Withdrawal[] }) {
           return (
             <li key={w.id} className="card flex flex-wrap items-center gap-3 p-4">
               <div className="min-w-0 flex-1">
-                <p className="text-lg font-bold">{money(w.amountKobo)} <span className="ml-1 text-sm font-medium text-ink-mute">to {w.accountName}</span></p>
+                <p className="text-lg font-bold">{money(w.amountKobo - w.feeKobo)} <span className="ml-1 text-sm font-medium text-ink-mute">to {w.accountName}{w.feeKobo > 0 && ` · ${money(w.feeKobo)} fee kept`}</span></p>
                 <p className="truncate text-xs text-ink-mute">{w.vendorName} · {w.userEmail} · {w.bankName} {w.accountNumber} · <When iso={w.createdAt} /></p>
                 {w.failureReason && <p className="mt-1 text-xs text-danger">{w.failureReason}</p>}
               </div>
@@ -171,8 +180,8 @@ export function AdminWithdrawals({ items }: { items: Withdrawal[] }) {
           );
         })}
       </ul>
-      <Modal open={!!approve} onClose={() => setApprove(null)} title="Send this withdrawal?" footer={<><button onClick={() => setApprove(null)} className="btn-ghost">Cancel</button><button onClick={() => { const w = approve!; setApprove(null); void call(w.id, "approve"); }} className="btn-primary">Send {approve ? money(approve.amountKobo) : ""}</button></>}>
-        {approve && <p className="text-sm leading-relaxed text-ink-soft">{money(approve.amountKobo)} will be sent from your payment gateway balance to <strong className="text-ink">{approve.accountName}</strong>, {approve.bankName} {approve.accountNumber}. This cannot be undone once the bank accepts it.</p>}
+      <Modal open={!!approve} onClose={() => setApprove(null)} title="Send this withdrawal?" footer={<><button onClick={() => setApprove(null)} className="btn-ghost">Cancel</button><button onClick={() => { const w = approve!; setApprove(null); void call(w.id, "approve"); }} className="btn-primary">Send {approve ? money(approve.amountKobo - approve.feeKobo) : ""}</button></>}>
+        {approve && <p className="text-sm leading-relaxed text-ink-soft">{money(approve.amountKobo - approve.feeKobo)} will be sent from your payment gateway balance to <strong className="text-ink">{approve.accountName}</strong>, {approve.bankName} {approve.accountNumber}. This cannot be undone once the bank accepts it.</p>}
       </Modal>
       <Modal open={!!decline} onClose={() => setDecline(null)} title="Decline this withdrawal?" footer={<><button onClick={() => setDecline(null)} className="btn-ghost">Cancel</button><button onClick={async () => { const w = decline!; setDecline(null); await act("rejectWithdrawal", { id: w.id, reason }, { success: "Declined. The money is back in the vendor's wallet." }); }} className="btn-danger">Decline</button></>}>
         <Field label="Reason shown to the vendor (optional)"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} /></Field>

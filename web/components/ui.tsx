@@ -1,6 +1,7 @@
 "use client";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 export const cx = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
 
@@ -34,8 +35,9 @@ export function Modal({ open, onClose, title, subtitle, children, footer, wide =
     document.body.style.overflow = "hidden";
     return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; prev?.focus?.(); };
   }, [open, onClose]);
-  if (!open) return null;
-  return (
+  // Rendered at the end of <body>: a frosted (backdrop-filter) ancestor would otherwise trap the fixed overlay inside it.
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
     <div className="no-print fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div className="anim-fade absolute inset-0 bg-palm-900/35 backdrop-blur-md" onClick={onClose} />
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId}
@@ -51,7 +53,8 @@ export function Modal({ open, onClose, title, subtitle, children, footer, wide =
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
         {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink/5 bg-white/40 px-5 py-3.5 sm:px-6">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

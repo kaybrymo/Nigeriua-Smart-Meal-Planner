@@ -199,6 +199,13 @@ CREATE TABLE IF NOT EXISTS withdrawals (
 );
 CREATE INDEX IF NOT EXISTS withdrawals_user_idx ON withdrawals (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS withdrawals_status_idx ON withdrawals (status, created_at);
+ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS fee_kobo bigint NOT NULL DEFAULT 0;
+ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS commission_kobo bigint NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS platform_earnings (
+  id text PRIMARY KEY, type text NOT NULL, amount_kobo bigint NOT NULL, reference text NOT NULL UNIQUE,
+  related_order_id text, related_withdrawal_id text, description text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS platform_earnings_created_idx ON platform_earnings (created_at DESC);
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'paystack';
 ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'UNPAID';
 ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS paid_kobo bigint NOT NULL DEFAULT 0;

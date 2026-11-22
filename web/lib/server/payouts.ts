@@ -1,6 +1,6 @@
 import "server-only";
 import { newId, tx, type Db } from "../db";
-import { enabledProviders, moveMoney, nairaText, type Provider } from "./wallet";
+import { enabledProviders, moveMoney, nairaText, recordPlatformEarning, type Provider } from "./wallet";
 
 /**
  * Withdrawals from a vendor's wallet to a Nigerian bank account.
@@ -83,7 +83,7 @@ export async function resolveAccount(provider: Provider, bankCode: string, accou
 
 // ---------- withdrawals ----------
 type Withdrawal = {
-  id: string; userId: string; amountKobo: number; status: string; provider: Provider | null; reference: string;
+  id: string; userId: string; amountKobo: number; feeKobo: number; status: string; provider: Provider | null; reference: string;
   providerTransferId: string | null; bankCode: string; bankName: string; accountNumber: string; accountName: string;
 };
 
@@ -103,14 +103,15 @@ const note = (d: Db, userId: string, title: string, message: string) =>
 
 /** Records the final result of a withdrawal. Runs once: later calls for the same withdrawal do nothing. */
 export async function finishWithdrawal(d: Db, id: string, outcome: "COMPLETED" | "FAILED" | "REJECTED", reason?: string): Promise<boolean> {
-  const w = await d.one<Withdrawal>("SELECT *, amount_kobo::float8 AS amount_kobo FROM withdrawals WHERE id = $1 FOR UPDATE", [id]);
+  const w = await d.one<Withdrawal>("SELECT *, amount_kobo::float8 AS amount_kobo, fee_kobo::float8 AS fee_kobo FROM withdrawals WHERE id = $1 FOR UPDATE", [id]);
   if (!w || ["COMPLETED", "FAILED", "REJECTED"].includes(w.status)) return false;
   await d.run(
     `UPDATE withdrawals SET status = $2, failure_reason = $3, completed_at = CASE WHEN $2 = 'COMPLETED' THEN now() ELSE completed_at END,
        decided_at = COALESCE(decided_at, now()) WHERE id = $1`, [id, outcome, reason ?? null]);
   const amount = nairaText(w.amountKobo);
   if (outcome === "COMPLETED") {
-    await note(d, w.userId, "Withdrawal sent", `${amount} has been sent to ${w.accountName}, ${w.bankName} (${w.accountNumber.slice(-4).padStart(10, "•")}).`);
+    await recordPlatformEarning(d, "TRANSFER_FEE", w.feeKobo, `WD-${id}-fee`, `Transfer fee on a withdrawal to ${w.bankName}`, { withdrawalId: id });
+    await note(d, w.userId, "Withdrawal sent", `${nairaText(w.amountKobo - w.feeKobo)} (${amount} less a ${nairaText(w.feeKobo)} transfer fee) has been sent to ${w.accountName}, ${w.bankName} (${w.accountNumber.slice(-4).padStart(10, "•")}).`);
   } else {
     await moveMoney(d, w.userId, w.amountKobo, "WITHDRAWAL_REVERSAL", `Withdrawal ${outcome === "REJECTED" ? "declined" : "failed"}: money returned`, { reference: `WD-${id}-reversal` });
     await note(d, w.userId, outcome === "REJECTED" ? "Withdrawal declined" : "Withdrawal failed",
@@ -128,7 +129,7 @@ export async function sendWithdrawal(id: string, adminId: string): Promise<{ sta
   if (!provider) return { status: "error", message: "No payment gateway is switched on, so money cannot be sent." };
 
   const w = await tx(async (d) => {
-    const row = await d.one<Withdrawal>("SELECT *, amount_kobo::float8 AS amount_kobo FROM withdrawals WHERE id = $1 FOR UPDATE", [id]);
+    const row = await d.one<Withdrawal>("SELECT *, amount_kobo::float8 AS amount_kobo, fee_kobo::float8 AS fee_kobo FROM withdrawals WHERE id = $1 FOR UPDATE", [id]);
     if (!row || row.status !== "PENDING_APPROVAL") return null;
     await d.run("UPDATE withdrawals SET status = 'PROCESSING', provider = $2, decided_at = now(), decided_by = $3 WHERE id = $1", [id, provider, adminId]);
     return row;
@@ -142,13 +143,13 @@ export async function sendWithdrawal(id: string, adminId: string): Promise<{ sta
         method: "POST", body: { type: "nuban", name: w.accountName, account_number: w.accountNumber, bank_code: w.bankCode, currency: "NGN" },
       });
       const t = await call<{ status: string; transfer_code: string }>("paystack", "/transfer", {
-        method: "POST", body: { source: "balance", amount: w.amountKobo, recipient: recipient.recipient_code, reference: w.reference, reason: "Smart Meal Planner vendor payout" },
+        method: "POST", body: { source: "balance", amount: w.amountKobo - w.feeKobo, recipient: recipient.recipient_code, reference: w.reference, reason: "Smart Meal Planner vendor payout" },
       });
       if (t.status === "otp") throw new GatewayRefused("Paystack is asking for an OTP. Turn off OTP for transfers in the Paystack dashboard, then try again");
       transferId = t.transfer_code;
     } else {
       const t = await call<{ id: number; status: string }>("flutterwave", "/v3/transfers", {
-        method: "POST", body: { account_bank: w.bankCode, account_number: w.accountNumber, amount: w.amountKobo / 100, currency: "NGN", debit_currency: "NGN", narration: "Smart Meal Planner vendor payout", reference: w.reference },
+        method: "POST", body: { account_bank: w.bankCode, account_number: w.accountNumber, amount: (w.amountKobo - w.feeKobo) / 100, currency: "NGN", debit_currency: "NGN", narration: "Smart Meal Planner vendor payout", reference: w.reference },
       });
       transferId = String(t.id);
     }
@@ -167,7 +168,7 @@ export async function sendWithdrawal(id: string, adminId: string): Promise<{ sta
 
 /** Asks the gateway what happened to a withdrawal that is being sent, and records a final result if there is one. */
 export async function checkWithdrawal(id: string): Promise<string> {
-  const w = await tx((d) => d.one<Withdrawal>("SELECT *, amount_kobo::float8 AS amount_kobo FROM withdrawals WHERE id = $1", [id]));
+  const w = await tx((d) => d.one<Withdrawal>("SELECT *, amount_kobo::float8 AS amount_kobo, fee_kobo::float8 AS fee_kobo FROM withdrawals WHERE id = $1", [id]));
   if (!w) return "unknown";
   if (w.status !== "PROCESSING" || !w.provider) return w.status;
   let state: "success" | "failed" | "pending";
