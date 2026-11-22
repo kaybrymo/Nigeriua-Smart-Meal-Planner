@@ -1,23 +1,25 @@
 "use client";
-import { Bike, ChefHat, FlaskConical, Pencil, Phone, Plus, Trash2, Truck, Upload } from "lucide-react";
+import { Bike, ChefHat, FlaskConical, Pencil, Phone, Plus, Trash2, Truck, Upload, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { useApp } from "@/components/store";
 import { cx, Empty, Field, Modal, PageHeader, Spinner, Stat, When } from "@/components/ui";
 import { naira } from "@/lib/engine/shopping";
 import { CLOSED, orderNo, STATUS_LABEL, STATUS_TONE } from "@/lib/orders";
 import { DEMO_VENDOR_1, DEMO_VENDOR_1_ID } from "@/lib/data/demo-vendors";
-import { NIGERIAN_STATES, type InventoryItem, type Order, type Vendor } from "@/lib/types";
+import { NIGERIAN_STATES, RIDER_VEHICLES, type InventoryItem, type Order, type Rider, type Vendor } from "@/lib/types";
 
 const INV_CATEGORIES = ["Grains & Tubers", "Vegetables & Peppers", "Proteins", "Spices & Aromatics", "Oils & Condiments", "Other"];
 const UNITS = ["kg", "bag", "basket", "tuber", "bunch", "bottle", "cup", "portion", "pack", "10kg"];
 const CSV_SAMPLE = "product,category,unit,price,stock,min order,available,description\nRice,Grains & Tubers,bag,28000,40,1,yes,Long grain parboiled\nPalm Oil,Oils & Condiments,bottle,9000,25,1,yes,Fresh red oil";
 
-type Dispatch = { order: Order; status: string; mode: "own" | "courier"; name: string; phone: string; ref: string };
+type Dispatch = { order: Order; status: string; mode: "own" | "courier"; name: string; phone: string; ref: string; riderId?: string };
+type RiderForm = { id?: string; name: string; phone: string; vehicle: string; plateNumber: string; available: boolean };
+const validPhone = (s: string) => /^\+?\d[\d\s-]{6,}$/.test(s.trim());
 const shortNo = (id: string) => id.slice(-6).toUpperCase();
-const ownRiders = (store: string, phone: string) => [
-  { label: "My own bike", name: `${store} Rider (In-House Bike)`, phone, prefix: "OWN-BIKE" },
-  { label: "Store staff", name: `${store} Staff Drop-off`, phone, prefix: "INHOUSE" },
-  { label: "Store errand rider", name: "Musa (Store Rider)", phone, prefix: "OWN-BIKE" },
+/** The vendor's own riders who are on duty, then a store-staff drop-off for vendors with no rider on file. */
+const ownRiders = (riders: Rider[], store: string, phone: string) => [
+  ...riders.filter((r) => r.available).map((r) => ({ label: r.name, name: r.name, phone: r.phone, prefix: r.vehicle === "Motorcycle" ? "OWN-BIKE" : "OWN-RIDER", riderId: r.id as string | undefined })),
+  { label: "Store staff drop-off", name: `${store} Staff Drop-off`, phone, prefix: "INHOUSE", riderId: undefined as string | undefined },
 ];
 const COURIERS = [
   { label: "Gokada", name: "Babatunde Alabi (Gokada)", phone: "0803 456 7891", prefix: "GOK" },
@@ -64,7 +66,9 @@ const NEXT: Record<string, (o: Order) => [string, string][]> = {
 export default function VendorPage() {
   const { state, act, busy, actingVendorId, setActingVendor } = useApp();
   const v = state.vendor;
-  const [tab, setTab] = useState<"Orders" | "Inventory" | "Business">("Orders");
+  const [tab, setTab] = useState<"Orders" | "Inventory" | "Riders" | "Business">("Orders");
+  const [rider, setRider] = useState<RiderForm | null>(null);
+  const [delRider, setDelRider] = useState<Rider | null>(null);
   const [reg, setReg] = useState<BizForm>(bizFrom(null, state.user.name));
   const [biz, setBiz] = useState<BizForm | null>(null);
   const [item, setItem] = useState<Partial<InventoryItem> | null>(null);
@@ -105,10 +109,11 @@ export default function VendorPage() {
 
   const advance = (o: Order, status: string) => {
     if (status === "READY_FOR_DISPATCH" || status === "OUT_FOR_DELIVERY") {
-      const first = ownRiders(v.businessName, v.phone)[0];
+      const first = ownRiders(state.riders, v.businessName, v.phone)[0];
       const assigned = !!o.dispatchName;
       setDispatch({ order: o, status, mode: assigned && !o.dispatchReference.startsWith("OWN-") && !o.dispatchReference.startsWith("INHOUSE-") ? "courier" : "own",
-        name: o.dispatchName || first.name, phone: o.dispatchPhone || first.phone, ref: assigned ? o.dispatchReference : `${first.prefix}-${shortNo(o.id)}` });
+        name: o.dispatchName || first.name, phone: o.dispatchPhone || first.phone, ref: assigned ? o.dispatchReference : `${first.prefix}-${shortNo(o.id)}`,
+        riderId: assigned ? o.riderId ?? undefined : first.riderId });
     }
     else void act("updateOrderStatus", { id: o.id, status }, { success: `${orderNo(o.id)}: ${STATUS_LABEL[status]}. The customer has been notified.` });
   };
@@ -121,6 +126,11 @@ export default function VendorPage() {
     if (r.ok && r.data) setCsvResult(r.data);
   };
   const onFile = async (file?: File) => { if (file) setCsv(await file.text()); };
+  const saveRider = async () => {
+    const r = await act("saveRider", rider!, { success: rider!.id ? "Rider updated." : `${rider!.name.trim()} added to your riders.` });
+    if (r.ok) setRider(null);
+  };
+  const newRider = () => setRider({ name: "", phone: "", vehicle: "Motorcycle", plateNumber: "", available: true });
 
   const orderCard = (o: Order) => (
     <article key={o.id} className="card p-5">
@@ -150,7 +160,7 @@ export default function VendorPage() {
     <>
       {actingVendorId && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold-400 bg-gold-100 px-4 py-3 text-sm">
-          <span>{state.user.role === "admin" ? <>You are managing <strong>{v.businessName}</strong> as an administrator.</> : <>You are testing the demo vendor <strong>{v.businessName}</strong>. You see only orders you placed, and its stock is read-only.</>}</span>
+          <span>{state.user.role === "admin" ? <>You are managing <strong>{v.businessName}</strong> as an administrator.</> : <>You are testing the demo vendor <strong>{v.businessName}</strong>. You see only orders you placed, and its stock is read-only. Riders you add here are visible only to you.</>}</span>
           <button onClick={() => setActingVendor(null)} className="btn-outline btn-sm">{state.user.role === "admin" ? "Stop managing" : "Exit demo"}</button>
         </div>
       )}
@@ -162,7 +172,7 @@ export default function VendorPage() {
         <Stat label="Products listed" value={state.inventory.length} tone="ink" />
         <Stat label="Completed sales" value={naira(revenue)} tone="gold" />
       </div>
-      <div role="tablist" className="glass my-6 flex gap-1 rounded-full p-1 sm:w-fit">{(["Orders", "Inventory", "Business"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("min-h-9 flex-1 rounded-full px-5 py-2 text-sm font-semibold transition", tab === t ? "bg-white text-ink shadow-sm" : "text-ink-mute hover:text-ink")}>{t}</button>)}</div>
+      <div role="tablist" className="glass no-scrollbar my-6 flex gap-1 overflow-x-auto rounded-full p-1 sm:w-fit">{(["Orders", "Inventory", "Riders", "Business"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("min-h-9 flex-1 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold transition sm:px-5", tab === t ? "bg-white text-ink shadow-sm" : "text-ink-mute hover:text-ink")}>{t}</button>)}</div>
 
       {tab === "Orders" && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3">
@@ -203,6 +213,40 @@ export default function VendorPage() {
         </>
       )}
 
+      {tab === "Riders" && (
+        <>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-xl text-sm text-ink-soft">Keep your delivery riders here. When an order is ready for dispatch, pick a rider and the customer gets their name and phone number.</p>
+            <button onClick={newRider} className="btn-primary"><UserPlus size={16} /> Add rider</button>
+          </div>
+          {!state.riders.length ? <Empty icon={<Bike size={22} />} title="No riders yet" body="Add the riders who deliver for you: their name, phone number and what they ride." action={<button onClick={newRider} className="btn-primary"><UserPlus size={16} /> Add your first rider</button>} /> : (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {state.riders.map((r) => (
+                <article key={r.id} className="card flex flex-col p-5">
+                  <div className="flex items-start gap-3">
+                    <span className={cx("grid h-11 w-11 shrink-0 place-items-center rounded-full", r.available ? "bg-lime-100 text-palm-800" : "bg-sand text-ink-mute")}>{r.vehicle === "Car" || r.vehicle === "Van" ? <Truck size={19} /> : <Bike size={19} />}</span>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate font-semibold">{r.name}</h3>
+                      <p className="text-sm text-ink-soft">{r.vehicle}{r.plateNumber && <> · <span className="font-mono text-[13px]">{r.plateNumber}</span></>}</p>
+                    </div>
+                    <span className={cx("badge shrink-0", r.available ? "bg-palm-100 text-palm-700" : "bg-sand text-ink-mute")}>{r.available ? "On duty" : "Off duty"}</span>
+                  </div>
+                  <a href={`tel:${r.phone.replace(/\s/g, "")}`} className="mt-3 flex items-center gap-2 text-sm font-semibold text-palm-600 hover:underline"><Phone size={14} /> {r.phone}</a>
+                  <p className="mt-1 text-xs text-ink-mute">{r.deliveries} {r.deliveries === 1 ? "delivery" : "deliveries"} completed{r.onDelivery > 0 && <> · <strong className="text-suya-600">{r.onDelivery} on the way now</strong></>}{!r.editable && " · Shared demo rider"}</p>
+                  {r.editable && (
+                    <div className="mt-4 flex flex-wrap items-center justify-end gap-1 border-t border-line/70 pt-3">
+                      <button onClick={() => act("saveRider", { ...r, available: !r.available }, { success: r.available ? `${r.name} is off duty and will not be offered for orders.` : `${r.name} is on duty.` })} disabled={!!busy} className="btn-ghost btn-sm mr-auto">{r.available ? "Set off duty" : "Set on duty"}</button>
+                      <button onClick={() => setRider({ id: r.id, name: r.name, phone: r.phone, vehicle: r.vehicle, plateNumber: r.plateNumber, available: r.available })} className="rounded-lg p-2 text-ink-mute hover:bg-sand hover:text-ink" aria-label={`Edit ${r.name}`}><Pencil size={15} /></button>
+                      <button onClick={() => setDelRider(r)} className="rounded-lg p-2 text-ink-mute hover:bg-danger-soft hover:text-danger" aria-label={`Remove ${r.name}`}><Trash2 size={15} /></button>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
       {tab === "Business" && (
         <div className="card max-w-3xl p-5 sm:p-6">
           <BusinessForm f={formBiz} set={setBiz} />
@@ -222,6 +266,23 @@ export default function VendorPage() {
             <label className="flex items-center gap-2.5 text-sm sm:col-span-2"><input type="checkbox" checked={item.available ?? true} onChange={(e) => setItem({ ...item, available: e.target.checked })} className="h-4 w-4 accent-palm-600" /> Show this product to shoppers</label>
           </div>
         )}
+      </Modal>
+
+      <Modal open={!!rider} onClose={() => setRider(null)} title={rider?.id ? "Edit rider" : "Add a rider"} subtitle="Customers see the rider's name and phone number when you send an order out."
+        footer={<><button onClick={() => setRider(null)} className="btn-ghost">Cancel</button><button onClick={saveRider} disabled={!!busy || !rider?.name.trim() || !validPhone(rider?.phone ?? "")} className="btn-primary">{busy === "saveRider" && <Spinner />} Save rider</button></>}>
+        {rider && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2"><Field label="Full name"><input className="input" value={rider.name} onChange={(e) => setRider({ ...rider, name: e.target.value })} maxLength={80} autoComplete="off" placeholder="e.g. Musa Bello" /></Field></div>
+            <Field label="Phone number" error={rider.phone.trim() && !validPhone(rider.phone) ? "Enter a phone number, e.g. 0803 123 4567." : undefined}><input className="input" type="tel" inputMode="tel" value={rider.phone} onChange={(e) => setRider({ ...rider, phone: e.target.value })} maxLength={30} placeholder="0803 123 4567" /></Field>
+            <Field label="Rides"><select className="input" value={rider.vehicle} onChange={(e) => setRider({ ...rider, vehicle: e.target.value })}>{RIDER_VEHICLES.map((x) => <option key={x}>{x}</option>)}</select></Field>
+            <Field label="Plate number (optional)"><input className="input uppercase" value={rider.plateNumber} onChange={(e) => setRider({ ...rider, plateNumber: e.target.value })} maxLength={20} placeholder="LAG 123 ABC" /></Field>
+            <label className="flex items-center gap-2.5 self-end pb-3 text-sm"><input type="checkbox" checked={rider.available} onChange={(e) => setRider({ ...rider, available: e.target.checked })} className="h-4 w-4 accent-palm-600" /> On duty and can take orders</label>
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={!!delRider} onClose={() => setDelRider(null)} title="Remove rider?" footer={<><button onClick={() => setDelRider(null)} className="btn-ghost">Cancel</button><button onClick={async () => { const r = delRider!; setDelRider(null); await act("deleteRider", { id: r.id }, { success: `${r.name} removed from your riders.` }); }} className="btn-danger">Remove</button></>}>
+        <p className="text-sm text-ink-soft">{delRider?.name} will no longer be offered when you assign orders. Orders they already delivered keep their details.</p>
       </Modal>
 
       <Modal open={!!del} onClose={() => setDel(null)} title="Delete product?" footer={<><button onClick={() => setDel(null)} className="btn-ghost">Cancel</button><button onClick={async () => { const i = del!; setDel(null); await act("deleteInventoryItem", { id: i.id }, { success: `${i.productName} deleted.` }); }} className="btn-danger">Delete</button></>}>
@@ -250,11 +311,11 @@ export default function VendorPage() {
       </Modal>
 
       <Modal open={!!dispatch} onClose={() => setDispatch(null)} title="Assign a rider" subtitle={dispatch ? `${orderNo(dispatch.order.id)} · ${dispatch.order.householdName}` : undefined}
-        footer={<><button onClick={() => setDispatch(null)} className="btn-ghost">Cancel</button><button disabled={!dispatch?.name.trim() || !dispatch?.phone.trim()} onClick={async () => { const d = dispatch!; setDispatch(null); await act("updateOrderStatus", { id: d.order.id, status: d.status, dispatchName: d.name, dispatchPhone: d.phone, dispatchReference: d.ref }, { success: `${orderNo(d.order.id)}: ${STATUS_LABEL[d.status]}. The customer has the rider's details.` }); }} className="btn-primary">{dispatch?.status === "OUT_FOR_DELIVERY" ? "Send out for delivery" : "Mark ready for dispatch"}</button></>}>
+        footer={<><button onClick={() => setDispatch(null)} className="btn-ghost">Cancel</button><button disabled={!dispatch?.name.trim() || !dispatch?.phone.trim()} onClick={async () => { const d = dispatch!; setDispatch(null); await act("updateOrderStatus", { id: d.order.id, status: d.status, dispatchName: d.name, dispatchPhone: d.phone, dispatchReference: d.ref, riderId: d.mode === "own" ? d.riderId : undefined }, { success: `${orderNo(d.order.id)}: ${STATUS_LABEL[d.status]}. The customer has the rider's details.` }); }} className="btn-primary">{dispatch?.status === "OUT_FOR_DELIVERY" ? "Send out for delivery" : "Mark ready for dispatch"}</button></>}>
         {dispatch && (() => {
-          const own = ownRiders(v.businessName, v.phone);
+          const own = ownRiders(state.riders, v.businessName, v.phone);
           const list = dispatch.mode === "own" ? own : COURIERS;
-          const pick = (r: { name: string; phone: string; prefix: string }, mode: "own" | "courier") => setDispatch({ ...dispatch, mode, name: r.name, phone: r.phone, ref: `${r.prefix}-${shortNo(dispatch.order.id)}` });
+          const pick = (r: { name: string; phone: string; prefix: string; riderId?: string }, mode: "own" | "courier") => setDispatch({ ...dispatch, mode, name: r.name, phone: r.phone, ref: `${r.prefix}-${shortNo(dispatch.order.id)}`, riderId: r.riderId });
           return (
             <div className="space-y-4">
               {dispatch.order.deliveryAddress && <p className="rounded-xl bg-ivory p-3 text-sm"><span className="eyebrow block">Deliver to</span>{dispatch.order.deliveryAddress}</p>}
@@ -264,9 +325,12 @@ export default function VendorPage() {
               </div>
               <p className="text-xs text-ink-mute">{dispatch.mode === "own" ? "In-house delivery with your own store motorcycle or staff. No courier fees." : "Hand the order to a courier company. Their rider's details go to the customer."}</p>
               <div className="flex flex-wrap gap-2">{list.map((r) => <button key={r.label} type="button" aria-pressed={dispatch.name === r.name} onClick={() => pick(r, dispatch.mode)} className={cx("chip", dispatch.name === r.name && "chip-on")}>{r.label}</button>)}</div>
-              <Field label="Rider name"><input className="input" value={dispatch.name} onChange={(e) => setDispatch({ ...dispatch, name: e.target.value })} maxLength={120} /></Field>
+              {dispatch.mode === "own" && own.length === 1 && (
+                <p className="rounded-xl bg-gold-100 px-3 py-2.5 text-xs text-ink-soft">{state.riders.length ? "None of your riders is on duty." : "You have no riders on file yet."} <button type="button" onClick={() => { setDispatch(null); setTab("Riders"); newRider(); }} className="font-semibold text-palm-600 hover:underline">Add a rider</button></p>
+              )}
+              <Field label="Rider name"><input className="input" value={dispatch.name} onChange={(e) => setDispatch({ ...dispatch, name: e.target.value, riderId: undefined })} maxLength={120} /></Field>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Rider phone"><input className="input" type="tel" value={dispatch.phone} onChange={(e) => setDispatch({ ...dispatch, phone: e.target.value })} maxLength={30} /></Field>
+                <Field label="Rider phone"><input className="input" type="tel" value={dispatch.phone} onChange={(e) => setDispatch({ ...dispatch, phone: e.target.value, riderId: undefined })} maxLength={30} /></Field>
                 <Field label="Dispatch reference"><input className="input" value={dispatch.ref} onChange={(e) => setDispatch({ ...dispatch, ref: e.target.value })} maxLength={60} /></Field>
               </div>
             </div>

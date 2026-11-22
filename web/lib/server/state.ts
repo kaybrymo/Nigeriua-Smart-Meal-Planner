@@ -2,7 +2,7 @@ import "server-only";
 import type { Db } from "../db";
 import { payoutProvider, withdrawableKobo } from "./payouts";
 import { enabledProviders, ensureReferralCode, rewardSettings } from "./wallet";
-import type { Withdrawal, AppState, Catalog, Household, InventoryItem, Order, OrderItem, SessionUser, Vendor, WeeklyPlan } from "../types";
+import type { Withdrawal, AppState, Catalog, Household, InventoryItem, Order, OrderItem, SessionUser, Vendor, WeeklyPlan, Rider } from "../types";
 
 export async function loadCatalog(d: Db): Promise<Catalog> {
   const [meals, soups, swallows, proteins, pepperSoups, drinks] = await Promise.all([
@@ -66,7 +66,8 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
     withdrawals: await d.q("SELECT id, amount_kobo::float8 AS amount_kobo, fee_kobo::float8 AS fee_kobo, status, bank_name, account_number, account_name, failure_reason, created_at, completed_at FROM withdrawals WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30", [user.id]),
   } : null;
   const wallet = { balanceKobo: bal?.balance ?? 0, transactions, providers: enabledProviders(), referralCode, referrals, rewards, payout };
-  const [slots, shopping, orders, inventory, vendorOrderRows] = await Promise.all([
+  const tester = vendor ? isDemoTester(user, vendor) : false;
+  const [slots, shopping, orders, inventory, vendorOrderRows, riders] = await Promise.all([
     plan ? d.q("SELECT * FROM meal_slots WHERE plan_id = $1 ORDER BY day_of_week", [plan.id]) : [],
     plan ? d.q("SELECT * FROM shopping_list_items WHERE plan_id = $1 ORDER BY category, item_name", [plan.id]) : [],
     withItems(d, orderRows),
@@ -75,6 +76,16 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
       ? isDemoTester(user, vendor)
         ? d.q<Omit<Order, "items">>("SELECT *, paid_kobo::float8 AS paid_kobo, commission_kobo::float8 AS commission_kobo FROM shopping_requests WHERE vendor_id = $1 AND user_id = $2 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id, user.id])
         : d.q<Omit<Order, "items">>("SELECT *, paid_kobo::float8 AS paid_kobo, commission_kobo::float8 AS commission_kobo FROM shopping_requests WHERE vendor_id = $1 AND NOT hidden_by_vendor ORDER BY created_at DESC LIMIT 100", [vendor.id])
+      : [],
+    // A demo tester sees the shared demo riders plus the riders they added; delivery counts cover only their own orders.
+    vendor
+      ? d.q<Rider>(
+        `SELECT r.id, r.vendor_id, r.name, r.phone, r.vehicle, r.plate_number, r.available, r.is_demo,
+                (NOT $3 OR r.added_by = $2) AS editable,
+                (SELECT count(*)::int FROM shopping_requests o WHERE o.rider_id = r.id AND o.status IN ('DELIVERED','COMPLETED') AND (NOT $3 OR o.user_id = $2)) AS deliveries,
+                (SELECT count(*)::int FROM shopping_requests o WHERE o.rider_id = r.id AND o.status IN ('READY_FOR_DISPATCH','OUT_FOR_DELIVERY') AND (NOT $3 OR o.user_id = $2)) AS on_delivery
+         FROM vendor_riders r WHERE r.vendor_id = $1 AND (NOT $3 OR r.added_by IS NULL OR r.added_by = $2)
+         ORDER BY r.available DESC, r.name`, [vendor.id, user.id, tester])
       : [],
   ]);
   const vendorOrders = await withItems(d, vendorOrderRows);
@@ -101,7 +112,7 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
   }
 
   return {
-    ai, wallet, user, household, plan, vendor, inventory, orders, vendorOrders, admin,
+    ai, wallet, user, household, plan, vendor, inventory, riders, orders, vendorOrders, admin,
     preferences, exclusions, slots, shopping, pantry, history, notifications,
   } as unknown as AppState;
 }

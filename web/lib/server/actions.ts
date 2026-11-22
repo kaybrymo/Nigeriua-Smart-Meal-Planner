@@ -5,7 +5,7 @@ import { DEFAULT_PANTRY_ITEMS } from "../data/seed";
 import { alternativeDrink, findAlternativeMeal, generateWeekPlan, type NewSlot, type PlanInput } from "../engine/recommendation";
 import { buildShoppingList, categorizeIngredient, estimateDefaultNigerianPrice, matchVendors, naira } from "../engine/shopping";
 import { seedDemoVendors } from "../seed";
-import { DAY_NAMES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type SessionUser, type ShoppingItem, type Vendor } from "../types";
+import { DAY_NAMES, RIDER_VEHICLES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type SessionUser, type ShoppingItem, type Vendor } from "../types";
 import { askGemini, encryptSecret } from "./gemini";
 import { isDemoTester, loadCatalog, resolveVendor } from "./state";
 import { finishWithdrawal, payoutProvider, WITHDRAW_MAX_KOBO, WITHDRAW_MIN_KOBO, withdrawableKobo } from "./payouts";
@@ -563,6 +563,30 @@ export const handlers: Record<string, Handler> = {
     const v = await myEditableVendor(c);
     await c.d.run("DELETE FROM vendor_inventory WHERE id=$1 AND vendor_id=$2", [str(p, "id"), v.id]);
   },
+  async saveRider(c, p) {
+    const v = await myVendor(c);
+    const tester = isDemoTester(c.user, v);
+    const name = str(p, "name", 80), phone = str(p, "phone", 30);
+    if (!/^\+?[\d][\d\s-]{6,}$/.test(phone)) fail("Enter the rider's phone number, e.g. 0803 123 4567.");
+    const vehicle = (RIDER_VEHICLES as readonly string[]).includes(String(p.vehicle)) ? String(p.vehicle) : "Motorcycle";
+    const vals = [name, phone, vehicle, optStr(p, "plateNumber", 20).toUpperCase(), bool(p, "available", true)];
+    if (typeof p.id === "string" && p.id) {
+      const r = await c.d.one<{ addedBy: string | null }>("SELECT added_by FROM vendor_riders WHERE id=$1 AND vendor_id=$2", [p.id, v.id]);
+      if (!r || (tester && r.addedBy !== c.user.id)) fail(r ? "The demo riders are shared, so you cannot change them. Add your own rider to test." : "Rider not found.");
+      await c.d.run("UPDATE vendor_riders SET name=$2, phone=$3, vehicle=$4, plate_number=$5, available=$6, updated_at=now() WHERE id=$1", [p.id, ...vals]);
+    } else {
+      const n = await c.d.one<{ n: number }>("SELECT count(*)::int AS n FROM vendor_riders WHERE vendor_id=$1 AND ($2::text IS NULL OR added_by=$2)", [v.id, tester ? c.user.id : null]);
+      if ((n?.n ?? 0) >= 50) fail("You can keep up to 50 riders. Remove one you no longer use first.");
+      await c.d.run("INSERT INTO vendor_riders (id, vendor_id, added_by, name, phone, vehicle, plate_number, available, is_demo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,false)", [newId(), v.id, c.user.id, ...vals]);
+    }
+  },
+  async deleteRider(c, p) {
+    const v = await myVendor(c);
+    const r = await c.d.one<{ addedBy: string | null }>("SELECT added_by FROM vendor_riders WHERE id=$1 AND vendor_id=$2", [str(p, "id"), v.id]);
+    if (!r) return fail("Rider not found.");
+    if (isDemoTester(c.user, v) && r.addedBy !== c.user.id) fail("The demo riders are shared, so you cannot remove them.");
+    await c.d.run("DELETE FROM vendor_riders WHERE id=$1", [str(p, "id")]);
+  },
   async uploadInventoryCsv(c, p) {
     const v = await myEditableVendor(c);
     const csv = typeof p.csv === "string" ? p.csv : "";
@@ -602,6 +626,15 @@ export const handlers: Record<string, Handler> = {
     const ready = ["READY_FOR_PICKUP", "READY_FOR_DISPATCH", "OUT_FOR_DELIVERY", "COMPLETED", "DELIVERED"].includes(status);
     const completed = ["COMPLETED", "DELIVERED"].includes(status);
     let dName = optStr(p, "dispatchName", 120), dPhone = optStr(p, "dispatchPhone", 30), dRef = optStr(p, "dispatchReference", 60);
+    // A rider picked from the vendor's own list: check it belongs to this vendor (and, for demo testers, that they can see it).
+    let riderId: string | null = null;
+    const pickedRider = optStr(p, "riderId", 60);
+    if (pickedRider) {
+      const r = await c.d.one<{ id: string; name: string; phone: string }>(
+        "SELECT id, name, phone FROM vendor_riders WHERE id=$1 AND vendor_id=$2 AND ($3::text IS NULL OR added_by IS NULL OR added_by=$3)", [pickedRider, v.id, orderOwner(c, v)]);
+      if (!r) fail("That rider is no longer on your list. Pick another rider.");
+      riderId = r!.id; dName = dName || r!.name; dPhone = dPhone || r!.phone;
+    }
     const dispatching = status === "OUT_FOR_DELIVERY" || status === "READY_FOR_DISPATCH";
     if (dispatching || dName || dPhone || dRef) {
       dName = dName || req.dispatchName || `${req.vendorBusinessName} Dispatch Rider`;
@@ -615,9 +648,10 @@ export const handlers: Record<string, Handler> = {
          completed_at = CASE WHEN $6 THEN COALESCE(completed_at, now()) ELSE completed_at END,
          dispatch_name = CASE WHEN $7 <> '' THEN $7 ELSE dispatch_name END,
          dispatch_phone = CASE WHEN $8 <> '' THEN $8 ELSE dispatch_phone END,
-         dispatch_reference = CASE WHEN $9 <> '' THEN $9 ELSE dispatch_reference END
+         dispatch_reference = CASE WHEN $9 <> '' THEN $9 ELSE dispatch_reference END,
+         rider_id = CASE WHEN $7 <> '' THEN $10 ELSE rider_id END
        WHERE id=$1`,
-      [req.id, status, status === "REJECTED" ? reason ?? "Items unavailable" : null, accepted, ready, completed, dName, dPhone, dRef]);
+      [req.id, status, status === "REJECTED" ? reason ?? "Items unavailable" : null, accepted, ready, completed, dName, dPhone, dRef, riderId]);
     const base = { relatedOrderId: req.id, vendorName: req.vendorBusinessName, vendorPhone: req.vendorPhone, pickupLocation: req.pickupLocation };
     const biz = req.vendorBusinessName;
     const note: Record<string, [string, string, NoteExtra]> = {

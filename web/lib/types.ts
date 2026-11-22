@@ -39,6 +39,13 @@ export type InventoryItem = {
   id: string; vendorId: string; productName: string; category: string; unit: string; price: number; stockQuantity: number;
   minimumOrderQuantity: number; available: boolean; description: string; isDemo: boolean;
 };
+/** A delivery rider a vendor keeps on file and assigns to dispatch orders. */
+export type Rider = {
+  id: string; vendorId: string; name: string; phone: string; vehicle: string; plateNumber: string; available: boolean; isDemo: boolean;
+  /** False for the shared demo riders when a tester opens a demo vendor. */
+  editable: boolean; deliveries: number; onDelivery: number;
+};
+export const RIDER_VEHICLES = ["Motorcycle", "Tricycle (Keke)", "Bicycle", "Car", "Van", "On foot"] as const;
 export type OrderItem = {
   id: string; requestId: string; productName: string; category: string; quantityRequested: string;
   unitPriceAtRequest: number; totalPrice: number; isAvailableAtVendor: boolean;
@@ -51,6 +58,8 @@ export type Order = {
   completedAt: string | null; items: OrderItem[];
   /** UNPAID, PAID (held until the order is completed), PAID_OUT (released to the vendor) or REFUNDED. */
   paymentStatus: string; paidKobo: number; commissionKobo: number;
+  /** The vendor's own rider assigned to the order, when one was picked from the rider list. */
+  riderId: string | null;
 };
 export type Notification = {
   id: string; type: string; title: string; message: string; relatedOrderId: string | null; vendorName: string | null;
@@ -101,6 +110,7 @@ export type AppState = {
   orders: Order[];
   vendor: Vendor | null;
   inventory: InventoryItem[];
+  riders: Rider[];
   vendorOrders: Order[];
   /** Admin only. */
   admin: null | {

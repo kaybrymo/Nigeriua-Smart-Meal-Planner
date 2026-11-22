@@ -209,4 +209,13 @@ CREATE INDEX IF NOT EXISTS platform_earnings_created_idx ON platform_earnings (c
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'paystack';
 ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'UNPAID';
 ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS paid_kobo bigint NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS vendor_riders (
+  id text PRIMARY KEY, vendor_id text NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  added_by text REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL, phone text NOT NULL, vehicle text NOT NULL DEFAULT 'Motorcycle', plate_number text NOT NULL DEFAULT '',
+  available boolean NOT NULL DEFAULT true, is_demo boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS vendor_riders_vendor_idx ON vendor_riders (vendor_id);
+ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS rider_id text;
 `;
