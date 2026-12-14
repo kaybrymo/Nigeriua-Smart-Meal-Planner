@@ -16,7 +16,7 @@ export default function NotificationsPage() {
           <button onClick={() => act("clearNotifications", {}, { success: "Read notifications cleared." })} disabled={!!busy || unread === list.length} className="btn-ghost"><Trash2 size={16} /> Clear read</button>
           <button onClick={() => act("markAllNotificationsRead")} disabled={!!busy || !unread} className="btn-outline"><CheckCheck size={16} /> Mark all read</button>
         </> : undefined} />
-      {!list.length ? <Empty icon={<Bell size={22} />} title="No notifications yet" body="Order updates from vendors and messages about your plan appear here." /> : (
+      {!list.length ? <Empty icon={<Bell size={22} />} title="No notifications yet" body={state.features.market ? "Order updates from vendors and messages about your plan appear here." : "Messages about your plan appear here."} /> : (
         <ul className="space-y-3">
           {list.map((n) => (
             <li key={n.id} className={cx("card flex gap-4 p-4", !n.isRead && "border-palm-200 bg-palm-50/50")}>
@@ -31,7 +31,7 @@ export default function NotificationsPage() {
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-mute">
                   <span><When iso={n.createdAt} /></span>
                   {n.dispatchPhone && <a href={`tel:${n.dispatchPhone.replace(/\s/g, "")}`} className="flex items-center gap-1 font-semibold text-palm-600 hover:underline"><Phone size={12} /> Rider {n.dispatchPhone}</a>}
-                  {n.relatedOrderId && <Link href={n.type === "REQUEST" ? "/vendor" : "/orders"} className="font-semibold text-palm-600 hover:underline">View order</Link>}
+                  {n.relatedOrderId && state.features.market && <Link href={n.type === "REQUEST" ? "/vendor" : "/orders"} className="font-semibold text-palm-600 hover:underline">View order</Link>}
                   {!n.isRead && <button onClick={() => act("markNotificationRead", { id: n.id })} className="font-semibold text-ink-soft hover:underline">Mark read</button>}
                 </div>
               </div>

@@ -79,6 +79,10 @@ export type VendorMatch = {
 };
 
 export type AppState = {
+  /** When the server built this state. The phone compares it with its own saved copy to keep whichever is newer. */
+  serverTime: string;
+  /** Switches set by the administrator. `market` covers vendors, riders, orders, the wallet, payments and referrals. */
+  features: { market: boolean };
   user: SessionUser;
   /** AI chef availability: the user's own Gemini key and the shared one set by the site owner. */
   ai: { ownKey: boolean; sharedKey: boolean };

@@ -1,5 +1,6 @@
 import "server-only";
 import type { Db } from "../db";
+import { marketEnabled } from "./features";
 import { payoutProvider, withdrawableKobo } from "./payouts";
 import { enabledProviders, ensureReferralCode, rewardSettings } from "./wallet";
 import type { Withdrawal, AppState, Catalog, Household, InventoryItem, Order, OrderItem, SessionUser, Vendor, WeeklyPlan, Rider } from "../types";
@@ -111,7 +112,9 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
     admin = { earnings, withdrawals, vendors, users, stats: stats ?? { users: 0, households: 0, plans: 0, orders: 0, vendors: 0 } };
   }
 
+  const features = { market: await marketEnabled(d) };
   return {
+    serverTime: new Date().toISOString(), features,
     ai, wallet, user, household, plan, vendor, inventory, riders, orders, vendorOrders, admin,
     preferences, exclusions, slots, shopping, pantry, history, notifications,
   } as unknown as AppState;

@@ -9,6 +9,7 @@ import { DAY_NAMES, RIDER_VEHICLES, type Household, type InventoryItem, type Mea
 import { askGemini, encryptSecret } from "./gemini";
 import { isDemoTester, loadCatalog, resolveVendor } from "./state";
 import { finishWithdrawal, payoutProvider, WITHDRAW_MAX_KOBO, WITHDRAW_MIN_KOBO, withdrawableKobo } from "./payouts";
+import { MARKET_ACTIONS, MARKET_OFF_MESSAGE, MARKET_SETTING, marketEnabled } from "./features";
 import { commissionOn, InsufficientFunds, moveMoney, nairaText, recordPlatformEarning, rewardSettings, toKobo, transferFee } from "./wallet";
 
 export class ActionError extends Error {}
@@ -44,6 +45,15 @@ const oneOf = <T extends string>(p: P, k: string, allowed: readonly T[]): T => {
   if (typeof v !== "string" || !allowed.includes(v as T)) return fail(`Invalid ${k}.`);
   return v as T;
 };
+/** An id the phone made for a row it created while offline, so resending the same change cannot add it twice. */
+const clientId = (p: P): string => {
+  const v = p.id;
+  if (v == null) return newId();
+  if (typeof v !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) return fail("Invalid id.");
+  return v.toLowerCase();
+};
+/** The value a toggle should end at, when the phone sends it, so a toggle resent after a lost reply is not undone. */
+const target = (p: P): boolean | null => (typeof p.value === "boolean" ? p.value : null);
 const requireAdmin = (c: Ctx) => { if (c.user.role !== "admin") fail("Administrator access is required."); };
 
 // ---------- shared plan helpers ----------
@@ -334,7 +344,8 @@ export const handlers: Record<string, Handler> = {
   },
   async toggleCompleted(c, p) {
     const s = await ownSlot(c, p);
-    const done = !s.isCompleted;
+    const done = target(p) ?? !s.isCompleted;
+    if (done === s.isCompleted) return;
     await c.d.run("UPDATE meal_slots SET is_completed = $2 WHERE id = $1", [s.id, done]);
     if (done) {
       const date = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -346,14 +357,15 @@ export const handlers: Record<string, Handler> = {
 
   // Shopping list
   async toggleShoppingItem(c, p) {
-    await c.d.run("UPDATE shopping_list_items i SET is_purchased = NOT is_purchased FROM weekly_plans w WHERE w.id = i.plan_id AND w.user_id = $2 AND i.id = $1", [str(p, "id"), c.user.id]);
+    const v = target(p);
+    await c.d.run("UPDATE shopping_list_items i SET is_purchased = COALESCE($3, NOT is_purchased) FROM weekly_plans w WHERE w.id = i.plan_id AND w.user_id = $2 AND i.id = $1", [str(p, "id"), c.user.id, v]);
   },
   async addShoppingItem(c, p) {
     const planId = await activePlanId(c);
     const name = str(p, "name", 120);
     const price = p.price == null || p.price === "" ? estimateDefaultNigerianPrice(name) : num(p, "price", 0, 100_000_000);
-    await c.d.run("INSERT INTO shopping_list_items (id, plan_id, category, item_name, quantity, is_custom, price) VALUES ($1,$2,$3,$4,$5,true,$6)",
-      [newId(), planId, optStr(p, "category", 80) || categorizeIngredient(name), name, optStr(p, "quantity", 60) || "1 portion", price]);
+    await c.d.run("INSERT INTO shopping_list_items (id, plan_id, category, item_name, quantity, is_custom, price) VALUES ($1,$2,$3,$4,$5,true,$6) ON CONFLICT (id) DO NOTHING",
+      [clientId(p), planId, optStr(p, "category", 80) || categorizeIngredient(name), name, optStr(p, "quantity", 60) || "1 portion", price]);
   },
   async deleteShoppingItem(c, p) {
     await c.d.run("DELETE FROM shopping_list_items i USING weekly_plans w WHERE w.id = i.plan_id AND w.user_id = $2 AND i.id = $1", [str(p, "id"), c.user.id]);
@@ -372,10 +384,10 @@ export const handlers: Record<string, Handler> = {
 
   // Pantry
   async addPantryItem(c, p) {
-    await c.d.run("INSERT INTO pantry_items (id, user_id, name, category, quantity) VALUES ($1,$2,$3,$4,$5)", [newId(), c.user.id, str(p, "name", 120), str(p, "category", 80), optStr(p, "quantity", 60) || "In Stock"]);
+    await c.d.run("INSERT INTO pantry_items (id, user_id, name, category, quantity) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING", [clientId(p), c.user.id, str(p, "name", 120), str(p, "category", 80), optStr(p, "quantity", 60) || "In Stock"]);
   },
   async togglePantryItem(c, p) {
-    await c.d.run("UPDATE pantry_items SET is_available = NOT is_available WHERE id = $1 AND user_id = $2", [str(p, "id"), c.user.id]);
+    await c.d.run("UPDATE pantry_items SET is_available = COALESCE($3, NOT is_available) WHERE id = $1 AND user_id = $2", [str(p, "id"), c.user.id, target(p)]);
   },
   async updatePantryItem(c, p) {
     await c.d.run("UPDATE pantry_items SET name=$3, category=$4, quantity=$5 WHERE id=$1 AND user_id=$2", [str(p, "id"), c.user.id, str(p, "name", 120), str(p, "category", 80), optStr(p, "quantity", 60) || "In Stock"]);
@@ -740,6 +752,10 @@ export const handlers: Record<string, Handler> = {
     if (userId === c.user.id && role !== "admin") fail("You cannot remove your own administrator access.");
     await c.d.run("UPDATE users SET role=$2 WHERE id=$1", [userId, role]);
   },
+  async setMarketEnabled(c, p) {
+    requireAdmin(c);
+    await c.d.run("INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [MARKET_SETTING, bool(p, "enabled") ? "1" : "0"]);
+  },
   async resetDemoData(c) {
     requireAdmin(c);
     await c.d.run("DELETE FROM vendors WHERE is_demo");
@@ -753,5 +769,8 @@ export const CATALOG_ACTIONS = new Set(["saveCatalogItem", "toggleCatalogActive"
 export async function runAction(user: SessionUser, type: string, payload: P, actingVendorId: string | null): Promise<unknown> {
   const handler = Object.prototype.hasOwnProperty.call(handlers, type) ? handlers[type] : null;
   if (!handler) throw new ActionError("Unknown action.");
-  return tx((d) => handler({ d, user, actingVendorId }, payload));
+  return tx(async (d) => {
+    if (MARKET_ACTIONS.has(type) && !(await marketEnabled(d))) fail(MARKET_OFF_MESSAGE);
+    return handler({ d, user, actingVendorId }, payload);
+  });
 }

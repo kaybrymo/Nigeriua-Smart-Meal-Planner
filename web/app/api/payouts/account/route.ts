@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { marketOffResponse } from "@/lib/server/features";
 import { verifyPassword } from "@/lib/auth";
 import { db, newId } from "@/lib/db";
 import { GatewayRefused, listBanks, payoutProvider, resolveAccount } from "@/lib/server/payouts";
@@ -14,6 +15,8 @@ export async function POST(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ ok: false, error: "Request blocked." }, { status: 403 });
   const user = await requireUser();
   if (user instanceof NextResponse) return user;
+  const off = await marketOffResponse();
+  if (off) return off;
   const d = await db();
   if (!(await d.one("SELECT 1 AS ok FROM vendors WHERE user_id = $1 AND NOT is_demo", [user.id]))) {
     return NextResponse.json({ ok: false, error: "Only vendors can add a bank account." }, { status: 403 });

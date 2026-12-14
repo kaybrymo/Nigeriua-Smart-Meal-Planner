@@ -1,9 +1,10 @@
 "use client";
-import { Wallet, Search, Sparkles, Bell, BookOpen, CalendarDays, ChefHat, History, Home, LogOut, Menu, Refrigerator, Settings2, ShieldCheck, ShoppingBasket, Store, Truck, Tv, UserRound, X } from "lucide-react";
+import { CloudOff, RefreshCw, Wallet, Search, Sparkles, Bell, BookOpen, CalendarDays, ChefHat, History, Home, LogOut, Menu, Refrigerator, Settings2, ShieldCheck, ShoppingBasket, Store, Truck, Tv, UserRound, X } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { logoutAction } from "@/app/(auth)/actions";
+import { forgetEverything } from "@/lib/offline";
 import { useApp } from "./store";
 import { cx, Logo } from "./ui";
 
@@ -24,6 +25,10 @@ const MARKET: Item[] = [
   { href: "/orders", label: "My orders", icon: Truck },
   { href: "/vendor", label: "Vendor dashboard", icon: ChefHat },
 ];
+/** Pages that belong to the market. While the administrator has the market switched off they send people to Today. */
+export const MARKET_PATHS = ["/marketplace", "/orders", "/vendor", "/wallet"];
+const isMarketPath = (path: string) => MARKET_PATHS.some((p) => path === p || path.startsWith(p + "/"));
+
 // Bottom bar on phones: two links, the kitchen as the centre action, two links.
 const MOBILE_LEFT: Item[] = [{ href: "/home", label: "Today", icon: Home }, { href: "/explore", label: "Explore", icon: Search }];
 const MOBILE_RIGHT: Item[] = [{ href: "/plan", label: "Plan", icon: CalendarDays }, { href: "/shopping", label: "Shop", icon: ShoppingBasket }];
@@ -58,14 +63,29 @@ function NavBody({ onNavigate }: { onNavigate?: () => void }) {
     <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-5" aria-label="Main">
       {group("Plan", PLAN)}
       {group("Discover", DISCOVER)}
-      {group("Market", MARKET, { "/orders": openOrders, "/vendor": vendorPending })}
+      {state.features.market && group("Market", MARKET, { "/orders": openOrders, "/vendor": vendorPending })}
       {group("Account", [
-        { href: "/wallet", label: "Wallet & rewards", icon: Wallet },
+        ...(state.features.market ? [{ href: "/wallet", label: "Wallet & rewards", icon: Wallet }] : []),
         { href: "/notifications", label: "Notifications", icon: Bell },
         { href: "/profile", label: "Profile & preferences", icon: UserRound },
         ...(state.user.role === "admin" ? [{ href: "/admin", label: "Admin", icon: ShieldCheck }, { href: "/admin/config", label: "System status", icon: Settings2 }] : []),
       ], { "/notifications": unread })}
     </nav>
+  );
+}
+
+/** Says when the app is showing what was saved on the phone, and how many offline changes are waiting to sync. */
+function OfflineBar() {
+  const { online, pending, syncing } = useApp();
+  if (online && !pending) return null;
+  const waiting = pending ? ` ${pending === 1 ? "1 change is" : `${pending} changes are`} waiting to sync.` : "";
+  return (
+    <div role="status" className={cx("no-print mb-4 flex items-start gap-3 rounded-2xl px-4 py-3 text-sm font-medium", online ? "bg-lime-100 text-palm-800" : "bg-sand text-ink")}>
+      {online ? <RefreshCw size={17} className={cx("mt-0.5 shrink-0", syncing && "animate-spin")} /> : <CloudOff size={17} className="mt-0.5 shrink-0" />}
+      <p>{online
+        ? `Back online. Syncing your changes…${waiting}`
+        : `You're offline, showing what was last saved. Keep ticking things off; changes sync when you're back online.${waiting}`}</p>
+    </div>
   );
 }
 
@@ -80,7 +100,7 @@ function UserCard() {
           <p className="truncate text-sm font-semibold text-ink">{state.user.name}</p>
           <p className="truncate text-xs text-ink-mute">{state.household?.name ?? state.user.email}</p>
         </div>
-        <form action={logoutAction}>
+        <form action={logoutAction} onSubmit={forgetEverything}>
           <button className="rounded-lg p-2 text-ink-mute hover:bg-white hover:text-danger" aria-label="Sign out" title="Sign out"><LogOut size={16} /></button>
         </form>
       </div>
@@ -91,7 +111,10 @@ function UserCard() {
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { state } = useApp();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const marketOff = !state.features.market && isMarketPath(pathname);
+  useEffect(() => { if (marketOff) router.replace("/home"); }, [marketOff, router]);
   const unread = state.notifications.filter((n) => !n.isRead).length;
   useEffect(() => setOpen(false), [pathname]);
   const initials = state.user.name.split(" ").map((x) => x[0]).slice(0, 2).join("").toUpperCase();
@@ -138,7 +161,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <main className="mx-auto w-full min-w-0 max-w-[1180px] overflow-x-clip px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-14 lg:pt-10">{children}</main>
+      <main className="mx-auto w-full min-w-0 max-w-[1180px] overflow-x-clip px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-14 lg:pt-10"><OfflineBar />{marketOff ? null : children}</main>
 
       <nav className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden" aria-label="Quick">
         <div className="glass-strong pointer-events-auto flex w-full max-w-[380px] items-center justify-between rounded-full p-1.5 shadow-pop">

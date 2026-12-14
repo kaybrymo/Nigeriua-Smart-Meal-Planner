@@ -1,6 +1,7 @@
 "use client";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LOCAL, loadQueue, loadSaved, replay, save, saveQueue, type QueuedChange } from "@/lib/offline";
 import type { AppState, Catalog } from "@/lib/types";
 
 type Toast = { id: number; kind: "ok" | "error"; text: string };
@@ -15,10 +16,19 @@ type Store = {
   toast: (text: string, kind?: "ok" | "error") => void;
   actingVendorId: string | null;
   setActingVendor: (id: string | null) => void;
+  /** False while the phone has no network. */
+  online: boolean;
+  /** Changes made offline that the server has not received yet. */
+  pending: number;
+  syncing: boolean;
 };
 
 const Ctx = createContext<Store | null>(null);
 const ACTING_KEY = "nsmp_acting_vendor";
+const OFFLINE_MSG = "You're offline. This needs a connection, so try again when you're back online.";
+
+class Offline extends Error {}
+class SignedOut extends Error {}
 
 export function AppProvider({ initialState, initialCatalog, children }: { initialState: AppState; initialCatalog: Catalog; children: ReactNode }) {
   const [state, setState] = useState(initialState);
@@ -26,7 +36,15 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
   const [busy, setBusy] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [actingVendorId, setActing] = useState<string | null>(null);
+  const [online, setOnline] = useState(true);
+  const [pending, setPending] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [ready, setReady] = useState(false);
   const actingRef = useRef<string | null>(null);
+  const userId = initialState.user.id;
+  // The queue lives in a ref (and on the phone) so changes made in quick succession are never lost between renders.
+  const queue = useRef<QueuedChange[]>([]);
+  const flushing = useRef<Promise<void> | null>(null);
 
   const toast = useCallback((text: string, kind: "ok" | "error" = "ok") => {
     const id = Date.now() + Math.random();
@@ -40,36 +58,104 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
     return h;
   }, []);
 
+  const setQueue = useCallback((q: QueuedChange[]) => {
+    queue.current = q;
+    saveQueue(userId, q);
+    setPending(q.length);
+  }, [userId]);
+
+  /** A state from the server, with any changes it has not received yet laid back on top. */
+  const fromServer = useCallback((s: AppState) => setState(replay(s, queue.current)), []);
+
+  const post = useCallback(async (type: string, payload: Record<string, unknown>) => {
+    let res: Response;
+    try {
+      res = await fetch("/api/action", { method: "POST", headers: headers(), body: JSON.stringify({ type, payload }) });
+    } catch {
+      throw new Offline();
+    }
+    if (res.status === 401) throw new SignedOut();
+    const json = await res.json().catch(() => null);
+    // No JSON usually means a proxy or captive-portal page rather than our server: treat it as offline.
+    if (!json) throw new Offline();
+    return json as { ok: boolean; error?: string; state?: AppState; catalog?: Catalog; data?: unknown };
+  }, [headers]);
+
+  /** Sends queued offline changes to the server, oldest first. Stops at the first network failure and keeps the rest. */
+  const flush = useCallback((): Promise<void> => {
+    if (flushing.current) return flushing.current;
+    if (!queue.current.length) return Promise.resolve();
+    const run = (async () => {
+      setSyncing(true);
+      let sent = 0;
+      try {
+        while (queue.current.length) {
+          const [next, ...rest] = queue.current;
+          const json = await post(next.type, next.payload);
+          setQueue(rest);
+          if (json.ok) sent++;
+          else toast(`A change made offline could not be saved: ${json.error || "it was refused."}`, "error");
+          if (json.state) fromServer(json.state);
+        }
+        setOnline(true);
+        if (sent) toast(sent === 1 ? "Your offline change is saved." : `Your ${sent} offline changes are saved.`);
+      } catch (e) {
+        if (e instanceof SignedOut) window.location.href = "/login";
+        else setOnline(false);
+      } finally {
+        setSyncing(false);
+        flushing.current = null;
+      }
+    })();
+    flushing.current = run;
+    return run;
+  }, [post, setQueue, toast, fromServer]);
+
   const refresh = useCallback(async () => {
+    if (queue.current.length) { await flush(); if (queue.current.length) return; }
     try {
       const res = await fetch("/api/state", { headers: headers(), cache: "no-store" });
       if (res.status === 401) { window.location.href = "/login"; return; }
       const json = await res.json();
-      if (json.ok) setState(json.state);
-    } catch { /* offline: keep current state */ }
-  }, [headers]);
+      if (json.ok) { fromServer(json.state); setOnline(true); }
+    } catch { setOnline(false); /* keep showing what is saved on the phone */ }
+  }, [headers, flush, fromServer]);
 
   const act = useCallback<Store["act"]>(async (type, payload = {}, opts = {}) => {
+    const local = LOCAL[type];
+    // Changes the phone can make on its own are saved on the phone first, then sent in order.
+    if (local) {
+      const p = local.prepare ? local.prepare(state, payload) : payload;
+      setState((s) => local.apply(s, p));
+      setQueue([...queue.current, { type, payload: p }]);
+      if (opts.success && !opts.silent) toast(opts.success);
+      void flush();
+      return { ok: true };
+    }
+    if (!navigator.onLine) { toast(OFFLINE_MSG, "error"); return { ok: false }; }
+    // Everything else needs the server, after any offline changes have reached it.
+    await flush();
+    if (queue.current.length) { toast(OFFLINE_MSG, "error"); return { ok: false }; }
     if (opts.optimistic) setState(opts.optimistic);
     else setBusy(type);
-    const rollback = () => { if (opts.optimistic) void refresh(); };
     try {
-      const res = await fetch("/api/action", { method: "POST", headers: headers(), body: JSON.stringify({ type, payload }) });
-      if (res.status === 401) { window.location.href = "/login"; return { ok: false }; }
-      const json = await res.json().catch(() => ({ ok: false, error: "Unexpected response from the server." }));
-      if (!json.ok) { toast(json.error || "Something went wrong.", "error"); rollback(); return { ok: false }; }
-      setState(json.state);
+      const json = await post(type, payload);
+      if (!json.ok) { toast(json.error || "Something went wrong.", "error"); if (opts.optimistic) void refresh(); return { ok: false }; }
+      if (json.state) fromServer(json.state);
       if (json.catalog) setCatalog(json.catalog);
+      setOnline(true);
       if (opts.success && !opts.silent) toast(opts.success);
-      return { ok: true, data: json.data };
-    } catch {
-      toast("You appear to be offline. Check your connection and try again.", "error");
-      rollback();
+      return { ok: true, data: json.data as never };
+    } catch (e) {
+      if (e instanceof SignedOut) { window.location.href = "/login"; return { ok: false }; }
+      setOnline(false);
+      toast(OFFLINE_MSG, "error");
+      if (opts.optimistic) void refresh();
       return { ok: false };
     } finally {
       if (!opts.optimistic) setBusy(null);
     }
-  }, [headers, toast, refresh]);
+  }, [state, setQueue, toast, flush, post, refresh, fromServer]);
 
   const setActingVendor = useCallback((id: string | null) => {
     actingRef.current = id;
@@ -78,22 +164,53 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
     void refresh();
   }, [refresh]);
 
+  // On start: use whichever is newer, the page from the server or the copy saved on this phone,
+  // then send anything that was changed offline last time.
   useEffect(() => {
-    let saved: string | null = null;
-    try { saved = sessionStorage.getItem(ACTING_KEY); } catch { /* private mode */ }
-    if (saved) { actingRef.current = saved; setActing(saved); void refresh(); }
+    queue.current = loadQueue(userId);
+    setPending(queue.current.length);
+    const saved = loadSaved(userId);
+    if (saved && saved.state.serverTime >= initialState.serverTime) {
+      setState(saved.state);
+      setCatalog(saved.catalog);
+    } else if (queue.current.length) {
+      setState(replay(initialState, queue.current));
+    }
+    setOnline(navigator.onLine);
+    setReady(true);
+    let acting: string | null = null;
+    try { acting = sessionStorage.getItem(ACTING_KEY); } catch { /* private mode */ }
+    if (acting) { actingRef.current = acting; setActing(acting); }
+    if (acting || queue.current.length) void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep notifications and orders fresh while the tab is open.
+  // Keep the copy on the phone up to date.
+  useEffect(() => { if (ready) save(state, catalog); }, [ready, state, catalog]);
+
+  // Sync when the network comes back, and keep notifications fresh while the tab is open.
   useEffect(() => {
-    const tick = () => { if (document.visibilityState === "visible") void refresh(); };
+    const back = () => { setOnline(true); void refresh(); };
+    const gone = () => setOnline(false);
+    const tick = () => { if (document.visibilityState === "visible" && navigator.onLine) void refresh(); };
     const timer = setInterval(tick, 45_000);
+    window.addEventListener("online", back);
+    window.addEventListener("offline", gone);
     document.addEventListener("visibilitychange", tick);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+    return () => { clearInterval(timer); window.removeEventListener("online", back); window.removeEventListener("offline", gone); document.removeEventListener("visibilitychange", tick); };
   }, [refresh]);
 
-  const value = useMemo(() => ({ state, catalog, busy, act, refresh, toast, actingVendorId, setActingVendor }), [state, catalog, busy, act, refresh, toast, actingVendorId, setActingVendor]);
+  // Lets the app open with no network: the service worker keeps the pages and their files on the phone.
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("/sw.js").then(async () => {
+      const reg = await navigator.serviceWorker.ready;
+      reg.active?.postMessage({ type: "warm", urls: ["/home", "/plan", "/pantry", "/shopping", "/explore", "/history", "/tv", "/notifications", "/profile"] });
+    }).catch(() => { /* the app still works online without it */ });
+  }, []);
+
+  const value = useMemo(() => ({ state, catalog, busy, act, refresh, toast, actingVendorId, setActingVendor, online, pending, syncing }),
+    [state, catalog, busy, act, refresh, toast, actingVendorId, setActingVendor, online, pending, syncing]);
 
   return (
     <Ctx.Provider value={value}>

@@ -98,10 +98,10 @@ export default function ShoppingPage() {
                 </div>
               </div>
             </section>
-            <Link href="/marketplace" className="no-print group flex items-center justify-between gap-3 rounded-[28px] bg-lime-400 p-5 text-palm-900 transition hover:bg-lime-300">
+            {state.features.market && <Link href="/marketplace" className="no-print group flex items-center justify-between gap-3 rounded-[28px] bg-lime-400 p-5 text-palm-900 transition hover:bg-lime-300">
               <span><span className="block text-[15px] font-bold">Compare market vendors</span><span className="block text-xs font-medium text-palm-800/80">See who has your whole list and what it costs</span></span>
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-palm-700 text-lime-300"><Store size={18} /></span>
-            </Link>
+            </Link>}
             <p className="no-print px-1 text-xs text-ink-mute">Prices are market estimates in naira. Tap any price to set what you actually pay.</p>
           </aside>
 

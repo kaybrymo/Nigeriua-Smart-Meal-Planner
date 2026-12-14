@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { marketOffResponse } from "@/lib/server/features";
 import { db } from "@/lib/db";
 import { requireUser, sameOrigin } from "@/lib/server/session";
 import { enabledProviders, nairaText, startTopup, TOPUP_MAX_KOBO, TOPUP_MIN_KOBO, toKobo } from "@/lib/server/wallet";
@@ -10,6 +11,8 @@ export async function POST(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ ok: false, error: "Request blocked." }, { status: 403 });
   const user = await requireUser();
   if (user instanceof NextResponse) return user;
+  const off = await marketOffResponse();
+  if (off) return off;
   const providers = enabledProviders();
   if (!providers.length) return NextResponse.json({ ok: false, error: "Card and bank payments are not switched on yet. Please try again later." }, { status: 503 });
   const body = await req.json().catch(() => ({}));

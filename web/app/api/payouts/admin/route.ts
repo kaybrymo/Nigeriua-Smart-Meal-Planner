@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { marketOffResponse } from "@/lib/server/features";
 import { checkWithdrawal, sendWithdrawal } from "@/lib/server/payouts";
 import { requireUser, sameOrigin } from "@/lib/server/session";
 
@@ -9,6 +10,8 @@ export async function POST(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ ok: false, error: "Request blocked." }, { status: 403 });
   const user = await requireUser();
   if (user instanceof NextResponse) return user;
+  const off = await marketOffResponse();
+  if (off) return off;
   if (user.role !== "admin") return NextResponse.json({ ok: false, error: "Administrator access is required." }, { status: 403 });
   const body = await req.json().catch(() => ({}));
   const id = typeof body.id === "string" ? body.id : "";

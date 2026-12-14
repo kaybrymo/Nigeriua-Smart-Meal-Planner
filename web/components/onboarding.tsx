@@ -23,7 +23,7 @@ function Counter({ label, hint, value, min, onChange }: { label: string; hint: s
   );
 }
 
-export function OnboardingWizard({ userName, meals }: { userName: string; meals: MealLite[] }) {
+export function OnboardingWizard({ userName, meals, market }: { userName: string; meals: MealLite[]; market: boolean }) {
   const first = userName.split(" ")[0];
   const [step, setStep] = useState(0);
   const [name, setName] = useState(`${userName.split(" ").slice(-1)[0]} Family`);
@@ -106,7 +106,7 @@ export function OnboardingWizard({ userName, meals }: { userName: string; meals:
               <Field label="State"><select className="input" value={state} onChange={(e) => setState(e.target.value)}>{NIGERIAN_STATES.map((s) => <option key={s}>{s}</option>)}</select></Field>
               <Field label="City or town"><input className="input" value={city} onChange={(e) => setCity(e.target.value)} maxLength={60} /></Field>
             </div>
-            <Field label="Phone number (optional)" hint="Vendors use this to reach you about orders."><input className="input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} placeholder="0803 000 0000" /></Field>
+            <Field label="Phone number (optional)" hint={market ? "Vendors use this to reach you about orders." : undefined}><input className="input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} placeholder="0803 000 0000" /></Field>
           </section>
         )}
 

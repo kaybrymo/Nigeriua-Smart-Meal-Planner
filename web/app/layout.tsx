@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Nigerian Smart Meal Planner", template: "%s · Smart Meal Planner" },
-  description: "Weekly Nigerian meal timetables, kitchen inventory, shopping lists and a foodstuff vendor marketplace for your household.",
+  description: "Weekly Nigerian meal timetables, kitchen inventory and shopping lists for your household.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Meal Planner", statusBarStyle: "default" },
 };

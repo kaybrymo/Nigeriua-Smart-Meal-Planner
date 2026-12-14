@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { marketOffResponse } from "@/lib/server/features";
 import { listBanks, payoutProvider } from "@/lib/server/payouts";
 import { requireUser } from "@/lib/server/session";
 
@@ -7,6 +8,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const user = await requireUser();
   if (user instanceof NextResponse) return user;
+  const off = await marketOffResponse();
+  if (off) return off;
   const provider = payoutProvider();
   if (!provider) return NextResponse.json({ ok: false, error: "Bank withdrawals are not switched on yet." }, { status: 503 });
   try {

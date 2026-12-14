@@ -62,7 +62,7 @@ export default function ProfilePage() {
             <Field label="State"><select className="input" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}>{states.map((s) => <option key={s}>{s}</option>)}</select></Field>
             <Field label="City or town"><input className="input" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} maxLength={60} /></Field>
           </div>
-          <Field label="Phone number" hint="Shared with a vendor only when you place an order."><input className="input" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={30} /></Field>
+          <Field label="Phone number" hint={state.features.market ? "Shared with a vendor only when you place an order." : undefined}><input className="input" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={30} /></Field>
           <button onClick={saveHousehold} disabled={!!busy || !f.name.trim() || !f.city.trim() || (isMixed && mixed.length < 2)} className="btn-primary">{busy === "updateHousehold" ? <Spinner /> : <Save size={16} />} Save household</button>
         </section>
 
