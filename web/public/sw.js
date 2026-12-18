@@ -91,3 +91,23 @@ self.addEventListener("message", (event) => {
     } catch { /* offline right now: try again next time */ }
   })));
 });
+
+// Cooking alerts pushed by the server, even when the app is closed.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { title: "Time to cook", body: event.data ? event.data.text() : "" }; }
+  event.waitUntil(self.registration.showNotification(data.title || "Time to cook", {
+    body: data.body || "", tag: data.tag, renotify: true, icon: "/icon.svg", badge: "/icon.svg", data: { url: data.url || "/home" },
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/home";
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const existing = open.find((c) => new URL(c.url).origin === self.location.origin);
+    if (existing) { await existing.focus(); return existing.navigate(url).catch(() => null); }
+    return self.clients.openWindow(url);
+  })());
+});

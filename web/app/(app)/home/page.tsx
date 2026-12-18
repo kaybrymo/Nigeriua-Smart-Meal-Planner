@@ -1,5 +1,5 @@
 "use client";
-import { ArrowRight, ArrowUpRight, Bell, Check, ChefHat, MapPin, Plus, RefreshCw, Truck, Wallet as WalletIcon } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bell, BellRing, Check, ChefHat, MapPin, Plus, RefreshCw, Truck, Wallet as WalletIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { MealPhotoCard, MealThumb, PERIOD_ORDER, todayIndex } from "@/components/meal-card";
@@ -90,6 +90,14 @@ export default function HomePage() {
           </Link>
         </div>
       </header>
+
+      {!state.cookAlerts.enabled && (
+        <Link href="/profile#cook-alerts" className="glass mb-4 flex items-center gap-3 rounded-[22px] px-4 py-3 shadow-card transition hover:bg-white/80">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-suya-600 text-white"><BellRing size={18} /></span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-bold">Get a reminder when it&apos;s time to cook</span><span className="block text-xs text-ink-mute">Pick a time for breakfast, lunch and dinner.</span></span>
+          <ArrowRight size={18} className="shrink-0 text-ink-mute" />
+        </Link>
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
         <section className="adire rounded-[28px] p-5 text-white sm:p-6" aria-label="This week">

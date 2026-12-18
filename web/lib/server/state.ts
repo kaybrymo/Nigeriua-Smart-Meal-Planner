@@ -1,5 +1,6 @@
 import "server-only";
 import type { Db } from "../db";
+import { cookAlertSettings, pushPublicKey } from "./cook-alerts";
 import { marketEnabled } from "./features";
 import { payoutProvider, withdrawableKobo } from "./payouts";
 import { enabledProviders, ensureReferralCode, rewardSettings } from "./wallet";
@@ -113,8 +114,10 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
   }
 
   const features = { market: await marketEnabled(d) };
+  const cookAlerts = { ...(await cookAlertSettings(d, user.id)), pushKey: pushPublicKey(),
+    devices: (await d.one<{ n: number }>("SELECT count(*)::int AS n FROM push_subscriptions WHERE user_id = $1", [user.id]))?.n ?? 0 };
   return {
-    serverTime: new Date().toISOString(), features,
+    serverTime: new Date().toISOString(), features, cookAlerts,
     ai, wallet, user, household, plan, vendor, inventory, riders, orders, vendorOrders, admin,
     preferences, exclusions, slots, shopping, pantry, history, notifications,
   } as unknown as AppState;

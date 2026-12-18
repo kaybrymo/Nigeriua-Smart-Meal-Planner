@@ -9,6 +9,8 @@ import { DAY_NAMES, RIDER_VEHICLES, type Household, type InventoryItem, type Mea
 import { askGemini, encryptSecret } from "./gemini";
 import { isDemoTester, loadCatalog, resolveVendor } from "./state";
 import { finishWithdrawal, payoutProvider, WITHDRAW_MAX_KOBO, WITHDRAW_MIN_KOBO, withdrawableKobo } from "./payouts";
+import { ALERT_PERIODS, isTime, localNow, alertMessage, alertTag, PERIOD_WORD } from "../cook-alerts";
+import { pushToUser, todaysSlot } from "./cook-alerts";
 import { MARKET_ACTIONS, MARKET_OFF_MESSAGE, MARKET_SETTING, marketEnabled } from "./features";
 import { commissionOn, InsufficientFunds, moveMoney, nairaText, recordPlatformEarning, rewardSettings, toKobo, transferFee } from "./wallet";
 
@@ -751,6 +753,40 @@ export const handlers: Record<string, Handler> = {
     const role = oneOf(p, "role", ["user", "admin"]);
     if (userId === c.user.id && role !== "admin") fail("You cannot remove your own administrator access.");
     await c.d.run("UPDATE users SET role=$2 WHERE id=$1", [userId, role]);
+  },
+  // Cooking alerts
+  async saveCookAlerts(c, p) {
+    const times = (p.times && typeof p.times === "object" ? p.times : {}) as Record<string, unknown>;
+    const t = (k: string) => (times[k] == null || times[k] === "" ? null : isTime(times[k]) ? (times[k] as string) : fail("Times must look like 18:30."));
+    const tz = optStr(p, "timeZone", 60) || "Africa/Lagos";
+    try { localNow(tz); } catch { fail("Unknown time zone."); }
+    await c.d.run(
+      `INSERT INTO cook_alert_settings (user_id, enabled, breakfast_time, lunch_time, dinner_time, time_zone, updated_at) VALUES ($1,$2,$3,$4,$5,$6,now())
+       ON CONFLICT (user_id) DO UPDATE SET enabled=EXCLUDED.enabled, breakfast_time=EXCLUDED.breakfast_time, lunch_time=EXCLUDED.lunch_time,
+         dinner_time=EXCLUDED.dinner_time, time_zone=EXCLUDED.time_zone, updated_at=now()`,
+      [c.user.id, bool(p, "enabled"), t("BREAKFAST"), t("LUNCH"), t("DINNER"), tz]);
+  },
+  async savePushSubscription(c, p) {
+    const endpoint = str(p, "endpoint", 1000);
+    if (!/^https:\/\//.test(endpoint)) fail("Invalid notification address.");
+    const keys = (p.keys && typeof p.keys === "object" ? p.keys : {}) as P;
+    await c.d.run(
+      `INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth) VALUES ($1,$2,$3,$4)
+       ON CONFLICT (endpoint) DO UPDATE SET user_id=EXCLUDED.user_id, p256dh=EXCLUDED.p256dh, auth=EXCLUDED.auth`,
+      [endpoint, c.user.id, str(keys, "p256dh", 200), str(keys, "auth", 100)]);
+  },
+  async removePushSubscription(c, p) {
+    await c.d.run("DELETE FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2", [str(p, "endpoint", 1000), c.user.id]);
+  },
+  /** Sends the next meal's alert now, so the household can see what it will look like. */
+  async sendTestCookAlert(c, p) {
+    const tz = optStr(p, "timeZone", 60) || "Africa/Lagos";
+    let local; try { local = localNow(tz); } catch { local = localNow("Africa/Lagos"); }
+    const period = ALERT_PERIODS.find((x) => (x === "BREAKFAST" ? local.minutes < 11 * 60 : x === "LUNCH" ? local.minutes < 16 * 60 : true))!;
+    const slot = await todaysSlot(c.d, c.user.id, local.weekday, period);
+    const msg = alertMessage(period, slot ? { ...slot, isCompleted: false } : undefined) ?? { title: `Time to cook ${PERIOD_WORD[period]}`, body: "" };
+    const delivered = await pushToUser(c.d, c.user.id, { ...msg, tag: `${alertTag(local.day, period)}-test`, url: "/home" });
+    return { delivered, ...msg };
   },
   async setMarketEnabled(c, p) {
     requireAdmin(c);

@@ -83,6 +83,8 @@ export type AppState = {
   serverTime: string;
   /** Switches set by the administrator. `market` covers vendors, riders, orders, the wallet, payments and referrals. */
   features: { market: boolean };
+  /** "Time to cook" alerts. pushKey is null when the site has no Web Push keys, so alerts only show while the app is open. */
+  cookAlerts: { enabled: boolean; times: Record<"BREAKFAST" | "LUNCH" | "DINNER", string | null>; timeZone: string; pushKey: string | null; devices: number };
   user: SessionUser;
   /** AI chef availability: the user's own Gemini key and the shared one set by the site owner. */
   ai: { ownKey: boolean; sharedKey: boolean };

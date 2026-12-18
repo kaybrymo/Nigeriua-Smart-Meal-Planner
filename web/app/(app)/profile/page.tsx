@@ -4,6 +4,7 @@ import { useState } from "react";
 import { GeminiKeyCard } from "@/components/gemini-key";
 import { useApp } from "@/components/store";
 import { cx, Field, PageHeader, Spinner } from "@/components/ui";
+import { CookAlertsCard } from "@/components/cook-alerts";
 import { CUISINES } from "@/lib/data/seed";
 import { effectiveServings } from "@/lib/engine/scaler";
 import { NIGERIAN_STATES, PREF_LEVELS } from "@/lib/types";
@@ -67,6 +68,7 @@ export default function ProfilePage() {
         </section>
 
         <div className="space-y-6">
+          <CookAlertsCard />
           <section className="card space-y-4 p-5">
             <h2 className="text-lg font-semibold">Account</h2>
             <Field label="Email address"><input className="input" value={state.user.email} disabled /></Field>

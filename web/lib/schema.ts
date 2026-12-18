@@ -218,4 +218,22 @@ CREATE TABLE IF NOT EXISTS vendor_riders (
 );
 CREATE INDEX IF NOT EXISTS vendor_riders_vendor_idx ON vendor_riders (vendor_id);
 ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS rider_id text;
+
+-- Cooking alerts: a phone notification at the time chosen for each meal.
+CREATE TABLE IF NOT EXISTS cook_alert_settings (
+  user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  enabled boolean NOT NULL DEFAULT false,
+  breakfast_time text, lunch_time text, dinner_time text,
+  time_zone text NOT NULL DEFAULT 'Africa/Lagos',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p256dh text NOT NULL, auth text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_id);
+CREATE TABLE IF NOT EXISTS cook_alert_log (
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, day date NOT NULL, meal_period text NOT NULL,
+  sent_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, day, meal_period)
+);
 `;
