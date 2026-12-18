@@ -34,7 +34,15 @@ jobs:
         id: key
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          HAS_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+          HAS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
         run: |
+          # Says which signing secrets this build can see (never their values), to help when one is missing.
+          echo "ANDROID_KEYSTORE_BASE64: $([ -n "$KEYSTORE_BASE64" ] && echo found || echo missing)"
+          echo "ANDROID_KEYSTORE_PASSWORD: $([ "$HAS_STORE_PASSWORD" = true ] && echo found || echo missing)"
+          echo "ANDROID_KEY_PASSWORD: $([ "$HAS_KEY_PASSWORD" = true ] && echo found || echo missing)"
+          echo "ANDROID_KEY_ALIAS: $([ "$HAS_KEY_ALIAS" = true ] && echo found || echo missing)"
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "path=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
