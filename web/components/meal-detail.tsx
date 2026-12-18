@@ -1,7 +1,7 @@
 "use client";
 import { Ban, Check, ChefHat, Clock, Lock, LockOpen, Minus, PackageX, Play, Plus, RefreshCw, ShoppingBasket, Sparkles, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { alignAccompaniments, getPreparationGuide } from "@/lib/engine/harmonizer";
+import { alignAccompaniments, GENERAL_METHOD, getPreparationGuide } from "@/lib/engine/harmonizer";
 import { analyzePantryMatch } from "@/lib/engine/recommendation";
 import { effectiveServings, scaleRecipe } from "@/lib/engine/scaler";
 import type { MealSlot } from "@/lib/types";
@@ -12,8 +12,8 @@ import { MealThumb } from "./meal-card";
 import { useApp } from "./store";
 import { cx, Modal, PERIOD_STYLE, Spinner } from "./ui";
 
-export type MealRef = { mealName: string; slot?: MealSlot; ingredients?: string };
 const TABS = ["Recipe", "Pairing", "Ask the chef", "Video"] as const;
+export type MealRef = { mealName: string; slot?: MealSlot; ingredients?: string; tab?: (typeof TABS)[number] };
 
 export function useAi() {
   const [text, setText] = useState<string | null>(null);
@@ -64,7 +64,7 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
   const [playing, setPlaying] = useState<string | null>(null);
   const ai = useAi();
   const key = meal?.slot?.id ?? meal?.mealName;
-  useEffect(() => { setTab("Recipe"); setServings(null); setPlaying(null); ai.clear(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [key]);
+  useEffect(() => { setTab(meal?.tab ?? "Recipe"); setServings(null); setPlaying(null); ai.clear(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [key]);
 
   const slot = meal?.slot ? state.slots.find((s) => s.id === meal.slot!.id) ?? meal.slot : undefined;
   const name = slot?.mealName ?? meal?.mealName ?? "";
@@ -147,6 +147,16 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
               <p className="font-semibold">{scaled.guidance.recommendedPotSize}</p>
               <p className="mt-1 text-ink-soft">{scaled.guidance.timeAdjustmentNote} {scaled.guidance.liquidAdjustmentNote}</p>
             </div>
+            {guide.category === GENERAL_METHOD && (
+              <div className="rounded-2xl border border-suya-100 bg-suya-50 p-4 text-sm">
+                <p className="font-semibold">We don&apos;t have a written recipe for {name} yet</p>
+                <p className="mt-1 text-ink-soft">Below is a general Nigerian cooking method. For exact steps, ask the AI chef or watch a cook make it.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button onClick={() => { setTab("Ask the chef"); ai.ask({ kind: "RECIPE", meal: name }); }} disabled={ai.loading} className="btn-primary btn-sm"><Sparkles size={13} /> Ask the chef for the recipe</button>
+                  <button onClick={() => setTab("Video")} className="btn-outline btn-sm"><Play size={13} /> Watch a video</button>
+                </div>
+              </div>
+            )}
             <div className="grid gap-6 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <div>
                 <h3 className="mb-2 text-sm font-bold">Ingredients</h3>
@@ -180,7 +190,10 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
                 <button key={kind} onClick={() => ai.ask({ kind, meal: name })} disabled={ai.loading} className="btn-outline btn-sm"><Sparkles size={13} /> {label}</button>
               ))}
             </div>
-            {ai.loading ? <p className="flex items-center gap-2 text-sm text-ink-mute"><Spinner /> The chef is thinking…</p> : ai.text ? <AiAnswer text={ai.text} live={ai.live} ownKeyFailed={ai.ownKeyFailed} /> : <p className="text-sm text-ink-mute">Ask for a full recipe, healthy substitutions or tips for {name}.</p>}
+            {ai.loading ? <p className="flex items-center gap-2 text-sm text-ink-mute"><Spinner /> The chef is thinking…</p> : ai.text ? <AiAnswer text={ai.text} live={ai.live} ownKeyFailed={ai.ownKeyFailed} /> : <div className="rounded-2xl bg-ivory p-4 text-sm">
+              <p className="text-ink-soft">Ask for a full step-by-step recipe, healthy substitutions or tips for {name}.</p>
+              <button onClick={() => ai.ask({ kind: "RECIPE", meal: name })} className="btn-primary btn-sm mt-3"><Sparkles size={13} /> How do I cook {name}?</button>
+            </div>}
           </div>
         )}
 

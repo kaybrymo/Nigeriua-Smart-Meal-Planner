@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { logoutAction } from "@/app/(auth)/actions";
 import { forgetEverything } from "@/lib/offline";
 import { CookAlertWatcher } from "./cook-alerts";
+import { FoodSearchWindow, openFoodSearch } from "./food-search-open";
 import { useApp } from "./store";
 import { cx, Logo } from "./ui";
 
@@ -133,6 +134,12 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh lg:pl-[284px] print:pl-0">
       <aside className="glass no-print fixed inset-y-3 left-3 z-30 hidden w-[260px] flex-col overflow-hidden rounded-[30px] shadow-card lg:flex">
         <div className="px-5 pb-1 pt-5"><Link href="/home"><Logo /></Link></div>
+        <div className="px-3 pt-3">
+          <button onClick={() => openFoodSearch()} className="flex w-full items-center gap-2.5 rounded-2xl bg-white/60 px-3 py-2.5 text-left text-sm text-ink-mute transition hover:bg-white/90">
+            <Search size={16} className="shrink-0 text-palm-600" /><span className="flex-1">How do I cook…</span>
+            <kbd className="rounded-md border border-line bg-white px-1.5 text-[11px] font-semibold">/</kbd>
+          </button>
+        </div>
         <NavBody />
         <UserCard />
       </aside>
@@ -142,10 +149,13 @@ export function Shell({ children }: { children: ReactNode }) {
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-palm-600 text-xs font-bold text-lime-300">{initials}</span>
           <span className="min-w-0 leading-tight"><span className="block truncate text-sm font-semibold">{state.household?.name ?? state.user.name}</span><span className="block truncate text-[11px] text-ink-mute">Smart Meal Planner</span></span>
         </Link>
+        <div className="flex shrink-0 items-center gap-2">
+        <button onClick={() => openFoodSearch()} className="grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label="Search how to cook a food"><Search size={18} /></button>
         <button onClick={() => setOpen(true)} className="relative grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label={`Open menu${unread ? `, ${unread} unread notifications` : ""}`}>
           <Menu size={18} />
           {!!unread && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-suya-600 ring-2 ring-white" />}
         </button>
+        </div>
       </header>
 
       {open && (
@@ -162,7 +172,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <main className="mx-auto w-full min-w-0 max-w-[1180px] overflow-x-clip px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-14 lg:pt-10"><OfflineBar /><CookAlertWatcher />{marketOff ? null : children}</main>
+      <main className="mx-auto w-full min-w-0 max-w-[1180px] overflow-x-clip px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-14 lg:pt-10"><OfflineBar /><CookAlertWatcher /><FoodSearchWindow />{marketOff ? null : children}</main>
 
       <nav className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden" aria-label="Quick">
         <div className="glass-strong pointer-events-auto flex w-full max-w-[380px] items-center justify-between rounded-full p-1.5 shadow-pop">

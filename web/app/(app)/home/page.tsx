@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUpRight, Bell, BellRing, Check, ChefHat, MapPin, Plus,
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { MealPhotoCard, MealThumb, PERIOD_ORDER, todayIndex } from "@/components/meal-card";
+import { FoodSearchBar } from "@/components/food-search-open";
 import { MealDetail, type MealRef } from "@/components/meal-detail";
 import { useApp } from "@/components/store";
 import { cx, Empty, PERIOD_STYLE, Spinner } from "@/components/ui";
@@ -90,6 +91,8 @@ export default function HomePage() {
           </Link>
         </div>
       </header>
+
+      <FoodSearchBar className="mb-4" />
 
       {!state.cookAlerts.enabled && (
         <Link href="/profile#cook-alerts" className="glass mb-4 flex items-center gap-3 rounded-[22px] px-4 py-3 shadow-card transition hover:bg-white/80">

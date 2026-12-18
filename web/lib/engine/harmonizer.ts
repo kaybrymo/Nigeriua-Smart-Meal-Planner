@@ -1,3 +1,4 @@
+import { writtenRecipe } from "../data/recipes";
 // Converted from the Android app (CulinaryHarmonizer.kt): recipe guides and food pairing.
 export type RecipePreparationGuide = {
   dishName: string; category: string; regionCuisine: string; prepTime: string; cookTime: string; servings: string;
@@ -19,6 +20,10 @@ export type FoodHarmonyResult = {
         "Fura Da Nono (Millet & Fermented Milk)",
         "Ginger & Honey Spiced Drink"
     ];
+
+/** The category of the general method shown when there is no written recipe for a dish. */
+export const GENERAL_METHOD = "Nigerian Culinary Specialty";
+export const hasWrittenRecipe = (dishName: string) => getPreparationGuide(dishName).category !== GENERAL_METHOD;
 
 export function getPreparationGuide(dishName: string, fallbackIngredients = ""): RecipePreparationGuide {
   const n = dishName.toLowerCase().trim();
@@ -615,9 +620,11 @@ export function getPreparationGuide(dishName: string, fallbackIngredients = ""):
                     recommendedAccompaniment: "Egusi Soup, Efo Riro, Ofe Owerri, or Abula"
                 };
             }
+  const written = writtenRecipe(dishName);
+  if (written) return written;
   return {
     dishName: dishName.replace("+", "&"),
-    category: "Nigerian Culinary Specialty",
+    category: GENERAL_METHOD,
     regionCuisine: "Popular across Nigeria",
     prepTime: "20 mins",
     cookTime: "30 mins",
