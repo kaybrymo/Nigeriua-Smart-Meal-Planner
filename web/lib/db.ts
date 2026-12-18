@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { MIGRATIONS_SQL, SCHEMA_SQL } from "./schema";
 
@@ -16,8 +17,9 @@ function getPool(): Pool {
     globalThis.__pgPool = new Pool({
       connectionString: url,
       ssl: local ? undefined : { rejectUnauthorized: true },
-      max: 5,
-      idleTimeoutMillis: 20_000,
+      // A page load runs about a dozen small queries side by side; with fewer connections they queue up.
+      max: 12,
+      idleTimeoutMillis: 60_000,
       connectionTimeoutMillis: 10_000,
     });
   }
@@ -50,16 +52,24 @@ function wrap(r: Runner): Db {
   };
 }
 
-/** Creates tables and seed data the first time the server touches the database. */
+/**
+ * Creates tables and seed data the first time the server touches the database.
+ * A fingerprint of the schema and seed list is stored afterwards, so later cold starts
+ * that find the same fingerprint skip straight to work with a single query.
+ */
 async function ensureReady(): Promise<void> {
   if (!globalThis.__dbReady) {
     globalThis.__dbReady = (async () => {
       const pool = getPool();
+      const { seedIfEmpty, SEED_FINGERPRINT } = await import("./seed");
+      const fingerprint = createHash("sha256").update(SCHEMA_SQL).update(MIGRATIONS_SQL).update(SEED_FINGERPRINT).digest("hex");
+      const stored = await pool.query("SELECT value FROM app_settings WHERE key = 'schema_fingerprint'").catch(() => null);
+      if (stored?.rows[0]?.value === fingerprint) return;
       const check = await pool.query("SELECT to_regclass('public.notifications') AS t");
       if (!check.rows[0].t) await pool.query(SCHEMA_SQL);
       await pool.query(MIGRATIONS_SQL);
-      const { seedIfEmpty } = await import("./seed");
       await seedIfEmpty(wrap(pool));
+      await pool.query("INSERT INTO app_settings (key, value) VALUES ('schema_fingerprint', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [fingerprint]);
     })().catch((e) => {
       globalThis.__dbReady = undefined;
       throw e;

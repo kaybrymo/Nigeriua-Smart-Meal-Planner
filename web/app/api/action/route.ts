@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth";
 import { ActionError, CATALOG_ACTIONS, runAction } from "@/lib/server/actions";
-import { loadCatalog, loadState } from "@/lib/server/state";
+import { forgetCatalog, loadCatalog, loadState } from "@/lib/server/state";
 import { actingVendor, requireUser, sameOrigin } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,7 @@ export async function POST(req: Request) {
 
   try {
     const data = await runAction(user, type, payload, acting);
+    if (CATALOG_ACTIONS.has(type)) forgetCatalog();
     const d = await db();
     const fresh = (await currentUser()) ?? user;
     const [state, catalog] = await Promise.all([loadState(d, fresh, acting), CATALOG_ACTIONS.has(type) ? loadCatalog(d) : null]);

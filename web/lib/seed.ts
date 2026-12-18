@@ -14,6 +14,12 @@ const DEMO_RIDERS = [
 
 type Loose = Record<string, unknown>;
 
+/** Changes whenever the seeded dish list or demo riders change, so the next start re-runs seeding. */
+export const SEED_FINGERPRINT = JSON.stringify([
+  [MEALS, SOUPS, SWALLOWS, PROTEINS, DRINKS, PEPPER_SOUPS].map((list) => (list as Loose[]).map((x) => x.name)),
+  DEMO_RIDERS.map((r) => r.id),
+]);
+
 /** Mirrors the Android app's initializeDatabaseIfEmpty: catalog first, then demo vendors. */
 export async function seedIfEmpty(d: Db): Promise<void> {
   // Insert by name with ON CONFLICT DO NOTHING, so dishes added to the app later also reach existing databases.

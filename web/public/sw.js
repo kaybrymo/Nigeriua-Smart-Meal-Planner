@@ -86,7 +86,10 @@ self.addEventListener("message", (event) => {
       // Also store the files each page needs, so it can draw itself offline.
       if (!storable(res)) return;
       const html = await (await caches.open(PAGES)).match(path).then((r) => r && r.text());
-      const files = new Set((html || "").match(/\/_next\/static\/[^"'\s)]+/g) || []);
+      // File paths appear both as /_next/static/… in tags and as static/… inside the page's data; both count.
+      // Paths can contain brackets, as in chunks/app/(app)/pantry/page-….js.
+      const found = (html || "").match(/(?:\/_next\/)?static\/(?:chunks|css|media)\/[^"'\s\\]+?\.(?:js|css|woff2?)/g) || [];
+      const files = new Set(found.map((f) => (f.startsWith("/_next/") ? f : "/_next/" + f)));
       await Promise.all([...files].map((f) => builtFile(new Request(f)).catch(() => null)));
     } catch { /* offline right now: try again next time */ }
   })));

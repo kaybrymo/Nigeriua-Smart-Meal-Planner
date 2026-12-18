@@ -13,7 +13,7 @@ export function MealThumb({ name, drink = false, className }: { name: string; dr
   const [failed, setFailed] = useState(false);
   if (src && !failed) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className={cx("bg-sand object-cover", className)} />;
+    return <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} className={cx("bg-sand object-cover", className)} />;
   }
   const Icon = drink ? CupSoda : UtensilsCrossed;
   return <span aria-hidden className={cx("grid place-items-center bg-palm-100 text-palm-600", className)}><Icon size={20} /></span>;
