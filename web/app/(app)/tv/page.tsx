@@ -30,7 +30,7 @@ export default function KitchenTvPage() {
               <span className="relative block aspect-video overflow-hidden rounded-3xl bg-ink">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={thumb(v)} alt="" loading="lazy" className="h-full w-full object-cover opacity-90 transition duration-300 group-hover:scale-[1.03] group-hover:opacity-100" />
-                <span className="absolute inset-0 grid place-items-center"><span className="grid h-12 w-12 place-items-center rounded-full bg-white/95 text-palm-700 shadow-pop"><Play size={20} fill="currentColor" /></span></span>
+                <span className="absolute inset-0 grid place-items-center"><span className="grid h-12 w-12 place-items-center rounded-full bg-surface/95 text-palm-700 shadow-pop"><Play size={20} fill="currentColor" /></span></span>
                 <span className="badge absolute left-3 top-3 bg-lime-400 text-palm-900">{v.dish}</span>
               </span>
               <span className="mt-2.5 block text-[15px] font-semibold leading-snug">{v.title}</span>

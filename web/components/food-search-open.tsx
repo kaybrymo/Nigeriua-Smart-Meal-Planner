@@ -13,10 +13,10 @@ export const FoodSearchWindow = dynamic(() => import("./food-search").then((m) =
 /** The search box on the Today page: a button that looks like a box, opening the full search. */
 export function FoodSearchBar({ className }: { className?: string }) {
   return (
-    <button onClick={() => openFoodSearch()} className={cx("glass flex w-full items-center gap-3 rounded-full px-4 py-3 text-left shadow-card transition hover:bg-white/80", className)}>
+    <button onClick={() => openFoodSearch()} className={cx("glass flex w-full items-center gap-3 rounded-full px-4 py-3 text-left shadow-card transition hover:bg-surface/80", className)}>
       <Search size={18} className="shrink-0 text-palm-600" />
       <span className="min-w-0 flex-1 truncate text-sm text-ink-mute">How do I cook… search any food</span>
-      <kbd className="hidden rounded-md border border-line bg-white px-1.5 py-0.5 text-[11px] font-semibold text-ink-mute lg:inline">/</kbd>
+      <kbd className="hidden rounded-md border border-line bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-ink-mute lg:inline">/</kbd>
     </button>
   );
 }

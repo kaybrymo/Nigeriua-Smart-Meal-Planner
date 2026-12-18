@@ -79,7 +79,7 @@ export default function PlanPage() {
                 const on = day === i;
                 return (
                   <button key={n} role="tab" aria-selected={on} aria-label={`${n}${i === today ? ", today" : ""}`} onClick={() => setDay(i)}
-                    className={cx("flex flex-col items-center gap-1 rounded-2xl py-2.5 transition", on ? "bg-palm-600 text-white shadow-[0_8px_20px_-10px_rgb(31_74_51/0.7)]" : "glass text-ink hover:bg-white/80", i === today && !on && "ring-1 ring-palm-400")}>
+                    className={cx("flex flex-col items-center gap-1 rounded-2xl py-2.5 transition", on ? "bg-palm-600 text-white shadow-[0_8px_20px_-10px_rgb(31_74_51/0.7)]" : "glass text-ink hover:bg-surface/80", i === today && !on && "ring-1 ring-palm-400")}>
                     <span className={cx("text-[11px] font-medium", on ? "text-white/70" : "text-ink-mute")}>{n.slice(0, 3)}</span>
                     <span className="text-lg font-bold leading-none">{d ? d.getUTCDate() : i + 1}</span>
                     <span className={cx("h-1.5 w-1.5 rounded-full", on ? "bg-lime-400" : dot(i))} />

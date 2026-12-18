@@ -103,7 +103,7 @@ function UserCard() {
           <p className="truncate text-xs text-ink-mute">{state.household?.name ?? state.user.email}</p>
         </div>
         <form action={logoutAction} onSubmit={forgetEverything}>
-          <button className="rounded-lg p-2 text-ink-mute hover:bg-white hover:text-danger" aria-label="Sign out" title="Sign out"><LogOut size={16} /></button>
+          <button className="rounded-lg p-2 text-ink-mute hover:bg-surface hover:text-danger" aria-label="Sign out" title="Sign out"><LogOut size={16} /></button>
         </form>
       </div>
     </div>
@@ -135,9 +135,9 @@ export function Shell({ children }: { children: ReactNode }) {
       <aside className="glass no-print fixed inset-y-3 left-3 z-30 hidden w-[260px] flex-col overflow-hidden rounded-[30px] shadow-card lg:flex">
         <div className="px-5 pb-1 pt-5"><Link href="/home"><Logo /></Link></div>
         <div className="px-3 pt-3">
-          <button onClick={() => openFoodSearch()} className="flex w-full items-center gap-2.5 rounded-2xl bg-white/60 px-3 py-2.5 text-left text-sm text-ink-mute transition hover:bg-white/90">
+          <button onClick={() => openFoodSearch()} className="flex w-full items-center gap-2.5 rounded-2xl bg-surface/60 px-3 py-2.5 text-left text-sm text-ink-mute transition hover:bg-surface/90">
             <Search size={16} className="shrink-0 text-palm-600" /><span className="flex-1">How do I cook…</span>
-            <kbd className="rounded-md border border-line bg-white px-1.5 text-[11px] font-semibold">/</kbd>
+            <kbd className="rounded-md border border-line bg-surface px-1.5 text-[11px] font-semibold">/</kbd>
           </button>
         </div>
         <NavBody />
@@ -153,7 +153,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <button onClick={() => openFoodSearch()} className="grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label="Search how to cook a food"><Search size={18} /></button>
         <button onClick={() => setOpen(true)} className="relative grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label={`Open menu${unread ? `, ${unread} unread notifications` : ""}`}>
           <Menu size={18} />
-          {!!unread && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-suya-600 ring-2 ring-white" />}
+          {!!unread && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-suya-600 ring-2 ring-surface" />}
         </button>
         </div>
       </header>

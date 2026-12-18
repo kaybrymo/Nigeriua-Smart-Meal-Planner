@@ -50,7 +50,9 @@ export function CookAlertsCard() {
   const [times, setTimes] = useState<AlertTimes>(ca.times);
   const [perm, setPerm] = useState<NotificationPermission | "unsupported">("default");
   const [working, setWorking] = useState(false);
-  useEffect(() => { void permission().then(setPerm); }, []);
+  // Checked after the page loads: the server cannot know the phone, and the first draw must match the server's.
+  const [needsHomeScreen, setNeedsHomeScreen] = useState(false);
+  useEffect(() => { void permission().then(setPerm); setNeedsHomeScreen(iPhoneNotInstalled()); }, []);
   useEffect(() => { setTimes(ca.times); }, [ca.times]);
 
   const save = (enabled: boolean, success: string) => act("saveCookAlerts", { enabled, times, timeZone: browserZone() }, { success });
@@ -101,7 +103,7 @@ export function CookAlertsCard() {
       <p className="text-xs text-ink-mute">Clear a time to skip that meal. Defaults: {ALERT_PERIODS.map((p) => `${PERIOD_WORD[p]} ${DEFAULT_ALERT_TIMES[p]}`).join(", ")}.</p>
       {perm === "denied" && <p role="alert" className="rounded-xl bg-danger-soft px-4 py-2.5 text-sm text-danger">Notifications are blocked for this site. Allow them in your browser&apos;s site settings, then turn alerts on again.</p>}
       {perm === "unsupported" && <p className="rounded-xl bg-sand px-4 py-2.5 text-sm text-ink-soft">This browser can&apos;t show notifications. Try Chrome on Android.</p>}
-      {iPhoneNotInstalled() && <p className="rounded-xl bg-sand px-4 py-2.5 text-sm text-ink-soft">On iPhone, first add the app to your Home Screen (Share → Add to Home Screen) and open it from there.</p>}
+      {needsHomeScreen && <p className="rounded-xl bg-sand px-4 py-2.5 text-sm text-ink-soft">On iPhone, first add the app to your Home Screen (Share → Add to Home Screen) and open it from there.</p>}
       {ca.enabled && !ca.pushKey && <p className="rounded-xl bg-sand px-4 py-2.5 text-sm text-ink-soft">For now, alerts show while the app is open on this phone. Alerts with the app closed need the site owner to finish setting them up.</p>}
       <div className="flex flex-wrap gap-2">
         {!ca.enabled || perm !== "granted" ? (

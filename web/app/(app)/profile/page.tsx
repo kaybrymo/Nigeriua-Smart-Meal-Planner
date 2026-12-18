@@ -5,6 +5,7 @@ import { GeminiKeyCard } from "@/components/gemini-key";
 import { useApp } from "@/components/store";
 import { cx, Field, PageHeader, Spinner } from "@/components/ui";
 import { CookAlertsCard } from "@/components/cook-alerts";
+import { ThemeCard } from "@/components/theme";
 import { CUISINES } from "@/lib/data/seed";
 import { effectiveServings } from "@/lib/engine/scaler";
 import { NIGERIAN_STATES, PREF_LEVELS } from "@/lib/types";
@@ -68,6 +69,7 @@ export default function ProfilePage() {
         </section>
 
         <div className="space-y-6">
+          <ThemeCard />
           <CookAlertsCard />
           <section className="card space-y-4 p-5">
             <h2 className="text-lg font-semibold">Account</h2>
@@ -95,7 +97,7 @@ export default function ProfilePage() {
             <li key={n} className="flex items-center justify-between gap-3 border-b border-line py-2">
               <span className="min-w-0 truncate text-sm">{n}</span>
               <select value={level(n)} onChange={(e) => act("setPreference", { category: tab, itemName: n, level: e.target.value })} aria-label={`Preference for ${n}`}
-                className={cx("shrink-0 rounded-lg border px-2 py-1 text-xs font-semibold", ["FAVOURITE", "PREFERRED"].includes(level(n)) ? "border-palm-200 bg-palm-50 text-palm-700" : ["AVOID", "NEVER"].includes(level(n)) ? "border-red-200 bg-danger-soft text-danger" : "border-line bg-white text-ink-soft")}>
+                className={cx("shrink-0 rounded-lg border px-2 py-1 text-xs font-semibold", ["FAVOURITE", "PREFERRED"].includes(level(n)) ? "border-palm-200 bg-palm-50 text-palm-700" : ["AVOID", "NEVER"].includes(level(n)) ? "border-red-200 bg-danger-soft text-danger" : "border-line bg-surface text-ink-soft")}>
                 <option value="">No preference</option>{PREF_LEVELS.map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
               </select>
             </li>
@@ -110,7 +112,7 @@ export default function ProfilePage() {
           <ul className="mt-3 flex flex-wrap gap-2">{state.exclusions.map((e) => (
             <li key={e.id} className="flex items-center gap-1.5 rounded-full border border-line bg-ivory py-1 pl-3 pr-1 text-xs font-semibold">
               {e.itemName}<span className="font-normal text-ink-mute">{e.isTemporaryUnavailable ? "unavailable" : "never"}</span>
-              <button onClick={() => act("removeExclusion", { id: e.id }, { success: `${e.itemName} can be suggested again.` })} className="rounded-full p-1 text-ink-mute hover:bg-white hover:text-danger" aria-label={`Allow ${e.itemName} again`}><X size={13} /></button>
+              <button onClick={() => act("removeExclusion", { id: e.id }, { success: `${e.itemName} can be suggested again.` })} className="rounded-full p-1 text-ink-mute hover:bg-surface hover:text-danger" aria-label={`Allow ${e.itemName} again`}><X size={13} /></button>
             </li>
           ))}</ul>
         )}

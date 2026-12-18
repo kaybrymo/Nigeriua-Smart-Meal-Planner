@@ -1,11 +1,14 @@
 "use client";
-import { Check, MoreHorizontal, Plus, Printer, Search, ShoppingBasket, Store, Trash2 } from "lucide-react";
+import { Check, MoreHorizontal, Plus, Printer, Search, ShoppingBasket, Sparkles, Store, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { AmountStepper } from "@/components/amount-stepper";
 import { PrintableShoppingList } from "@/components/print-shopping";
+import { ListAdder, QuickChips } from "@/components/quick-add";
 import { useApp } from "@/components/store";
-import { cx, Empty, Field, Modal, Spinner } from "@/components/ui";
-import { naira } from "@/lib/engine/shopping";
+import { cx, Empty, Modal } from "@/components/ui";
+import { categorizeIngredient, naira } from "@/lib/engine/shopping";
+import { findFood, planFill, type ParsedItem } from "@/lib/foodstuff";
 import type { ShoppingItem } from "@/lib/types";
 
 const CATEGORIES = ["Staples, Tubers & Grains", "Proteins & Seafood", "Vegetables & Fresh Produce", "Spices, Seasonings & Oils", "Traditional Drinks & Beverages", "Household & Other"];
@@ -23,22 +26,23 @@ function PriceInput({ item }: { item: ShoppingItem }) {
     if (n !== item.price) void act("setShoppingPrice", { id: item.id, price: n });
   };
   return (
-    <label className="no-print flex shrink-0 items-center rounded-full bg-sand pl-3 text-sm focus-within:ring-2 focus-within:ring-palm-600">
-      <span className="text-ink-mute">₦</span>
+    // One box: the ring is drawn on the label, so the input itself has no border, background or outline of its own.
+    <label className="no-print flex h-9 shrink-0 cursor-text items-center rounded-full bg-sand pl-3 pr-1 text-sm transition focus-within:bg-surface focus-within:ring-2 focus-within:ring-palm-600">
+      <span className="text-ink-mute" aria-hidden>₦</span>
       <input value={v} onChange={(e) => setV(e.target.value.replace(/[^\d.]/g, ""))} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-        inputMode="decimal" className="w-[68px] bg-transparent px-1.5 py-1.5 text-right font-semibold outline-none" aria-label={`Price of ${item.itemName}`} />
+        inputMode="decimal" enterKeyHint="done" className="w-[64px] appearance-none border-0 bg-transparent p-0 pr-2 text-right font-semibold text-ink shadow-none outline-none ring-0 focus:outline-none focus-visible:outline-none" aria-label={`Price of ${item.itemName}`} />
     </label>
   );
 }
 
 export default function ShoppingPage() {
-  const { state, act, busy } = useApp();
+  const { state, catalog, act } = useApp();
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState(false);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("All");
   const [hideBought, setHideBought] = useState(false);
-  const [form, setForm] = useState({ name: "", category: CATEGORIES[0], quantity: "", price: "" });
+  const [toAdd, setToAdd] = useState<ParsedItem[]>([]);
 
   const items = state.shopping;
   const bought = items.filter((i) => i.isPurchased);
@@ -50,11 +54,28 @@ export default function ShoppingPage() {
   const groups = cats.filter((c) => visible.some((i) => i.category === c));
   const r = 46, c = 2 * Math.PI * r;
 
+  const onList = (name: string) => findFood(name, items, (x) => x.itemName);
+  const addItems = (list: ParsedItem[], success: string) =>
+    act("addShoppingItems", { items: list.map((x) => ({ name: x.name, quantity: x.quantity, category: categorizeIngredient(x.name) })) }, { success });
   const add = async () => {
-    const res = await act("addShoppingItem", { ...form, price: form.price === "" ? undefined : Number(form.price) }, { success: "Added to your list." });
-    if (res.ok) { setAdding(false); setForm({ name: "", category: CATEGORIES[0], quantity: "", price: "" }); }
+    if (!toAdd.length) return;
+    const res = await addItems(toAdd, toAdd.length === 1 ? `${toAdd[0].name} added to your list.` : `${toAdd.length} items added to your list.`);
+    if (res.ok) { setAdding(false); setToAdd([]); }
   };
-  const toggle = (i: ShoppingItem) => act("toggleShoppingItem", { id: i.id }, { optimistic: (st) => ({ ...st, shopping: st.shopping.map((x) => (x.id === i.id ? { ...x, isPurchased: !x.isPurchased } : x)) }) });
+  // Ticking an item as bought also puts it in the kitchen; the toast says so only when the kitchen did not have it.
+  const toggle = (i: ShoppingItem) => {
+    const newToKitchen = !i.isPurchased && !state.pantry.some((p) => p.isAvailable && findFood(i.itemName, [p], (x) => x.name));
+    return act("toggleShoppingItem", { id: i.id }, { success: newToKitchen ? `${i.itemName} is now in your kitchen.` : undefined });
+  };
+  const fill = () => {
+    const { add: more, remove, kept } = planFill(state.slots, catalog.meals, items, state.pantry);
+    if (!more.length && !remove.length) {
+      return act("fillShoppingFromPlan", { items: [], remove: [] }, { success: kept ? "Your list already has what the meals need. The rest is in your kitchen." : "Your list already has everything this week's meals need." });
+    }
+    const parts = [more.length && `Added ${more.length} item${more.length === 1 ? "" : "s"}`, remove.length && `took off ${remove.length} already in your kitchen`].filter(Boolean).join(", ");
+    return act("fillShoppingFromPlan", { items: more, remove }, { success: `${parts.charAt(0).toUpperCase()}${parts.slice(1)}.` });
+  };
+  const openAdd = () => { setToAdd([]); setAdding(true); };
 
   return (
     <>
@@ -63,12 +84,13 @@ export default function ShoppingPage() {
       <header className="no-print mb-5 flex items-center justify-between gap-3">
         <div className="min-w-0"><h1 className="truncate text-[22px] font-bold leading-tight sm:text-[28px]">Shopping list</h1><p className="text-xs font-medium text-ink-mute">{state.plan?.title ?? "This week"}</p></div>
         <div className="relative flex shrink-0 items-center gap-2">
-          <button onClick={() => setAdding(true)} className="btn-primary"><Plus size={16} /> <span className="hidden sm:inline">Add item</span><span className="sm:hidden">Add</span></button>
+          <button onClick={openAdd} className="btn-primary"><Plus size={16} /> <span className="hidden sm:inline">Add item</span><span className="sm:hidden">Add</span></button>
           <button onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-haspopup="menu" aria-label="More actions" className="grid h-11 w-11 place-items-center rounded-full glass shadow-card"><MoreHorizontal size={18} /></button>
           {menu && (
             <>
               <button className="fixed inset-0 z-10 cursor-default" aria-hidden tabIndex={-1} onClick={() => setMenu(false)} />
               <div role="menu" className="anim-pop absolute right-0 top-12 z-20 w-56 overflow-hidden rounded-2xl glass-strong p-1.5 shadow-pop">
+                {state.plan && <button role="menuitem" onClick={() => { setMenu(false); void fill(); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium hover:bg-sand"><Sparkles size={15} className="text-ink-mute" /> Fill from this week&apos;s meals</button>}
                 <button role="menuitem" onClick={() => { setMenu(false); setHideBought((h) => !h); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium hover:bg-sand"><Check size={15} className="text-ink-mute" /> {hideBought ? "Show bought items" : "Hide bought items"}</button>
                 <button role="menuitem" onClick={() => { setMenu(false); window.print(); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium hover:bg-sand"><Printer size={15} className="text-ink-mute" /> Print what&apos;s left to buy</button>
               </div>
@@ -78,7 +100,10 @@ export default function ShoppingPage() {
       </header>
 
       {!items.length ? (
-        <Empty icon={<ShoppingBasket size={22} />} title="Nothing to buy yet" body="Your list fills in when you create a weekly plan. You can also add your own items." action={<button onClick={() => setAdding(true)} className="btn-primary">Add item</button>} />
+        <>
+          <Empty icon={<ShoppingBasket size={22} />} title="Nothing to buy yet" body="Fill the list from this week's meals, or tap the common items below." action={<div className="flex flex-wrap justify-center gap-2">{state.plan && <button onClick={() => void fill()} className="btn-primary"><Sparkles size={16} /> Fill from this week&apos;s meals</button>}<button onClick={openAdd} className="btn-outline">Type a list</button></div>} />
+          {state.plan && <QuickChips className="mt-5" title="Tap to add" status={(n) => (onList(n) && !onList(n)!.isPurchased ? "have" : "none")} onTap={(n) => addItems([{ name: n, quantity: "" }], `${n} added to your list.`)} />}
+          </>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
           <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
@@ -102,10 +127,15 @@ export default function ShoppingPage() {
               <span><span className="block text-[15px] font-bold">Compare market vendors</span><span className="block text-xs font-medium text-palm-800/80">See who has your whole list and what it costs</span></span>
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-palm-700 text-lime-300"><Store size={18} /></span>
             </Link>}
+            {state.plan && <button onClick={() => void fill()} className="no-print card flex w-full items-center gap-3 p-4 text-left transition hover:bg-surface/80">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-lime-100 text-palm-700"><Sparkles size={19} /></span>
+              <span className="min-w-0"><span className="block text-[15px] font-bold">Fill from this week&apos;s meals</span><span className="block text-xs text-ink-mute">Adds what the meals need that isn&apos;t in your kitchen</span></span>
+            </button>}
             <p className="no-print px-1 text-xs text-ink-mute">Prices are market estimates in naira. Tap any price to set what you actually pay.</p>
           </aside>
 
           <section className="min-w-0">
+            <QuickChips className="mb-4" title="Tap to add" status={(n) => (onList(n) && !onList(n)!.isPurchased ? "have" : "none")} onTap={(n) => addItems([{ name: n, quantity: "" }], `${n} added to your list.`)} />
             <div className="no-print relative mb-3">
               <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-mute" />
               <input className="input pl-11" placeholder="Search your list" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search your list" />
@@ -125,12 +155,14 @@ export default function ShoppingPage() {
                       <div className="mb-2 flex items-baseline justify-between px-1"><h2 className="text-sm font-bold">{g}</h2><span className="text-xs font-semibold text-ink-mute">{naira(list.reduce((s, i) => s + i.price, 0))}</span></div>
                       <ul className="space-y-2">
                         {list.map((i) => (
-                          <li key={i.id} className={cx("card flex items-center gap-3 py-2 pl-3 pr-2", i.isPurchased && "bg-palm-50")}>
+                          <li key={i.id} className={cx("card flex items-center gap-2.5 py-2 pl-3 pr-1.5", i.isPurchased && "bg-palm-50")}>
                             <button onClick={() => toggle(i)} role="checkbox" aria-checked={i.isPurchased} aria-label={`${i.itemName} bought`}
-                              className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 transition", i.isPurchased ? "border-palm-600 bg-palm-600 text-white" : "border-line bg-white hover:border-palm-400")}>{i.isPurchased && <Check size={14} strokeWidth={3} />}</button>
+                              className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 transition", i.isPurchased ? "border-palm-600 bg-palm-600 text-white" : "border-line bg-surface hover:border-palm-400")}>{i.isPurchased && <Check size={14} strokeWidth={3} />}</button>
                             <div className="min-w-0 flex-1">
                               <p className={cx("truncate text-sm font-semibold", i.isPurchased && "text-ink-mute line-through")}>{i.itemName}</p>
-                              <p className="truncate text-xs text-ink-mute">{i.quantity}{i.isCustom && " · added by you"}<span className="hidden print:inline"> · {naira(i.price)}</span></p>
+                              {i.isPurchased
+                                ? <p className="truncate text-xs text-ink-mute">{i.quantity} · in your kitchen</p>
+                                : <AmountStepper className="mt-1" name={i.itemName} value={i.quantity} onChange={(quantity) => act("setShoppingQuantity", { id: i.id, quantity })} />}
                             </div>
                             <PriceInput key={`${i.id}-${i.price}`} item={i} />
                             <button onClick={() => act("deleteShoppingItem", { id: i.id }, { success: `${i.itemName} removed.` })} className="no-print grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-mute hover:bg-danger-soft hover:text-danger" aria-label={`Remove ${i.itemName}`}><Trash2 size={15} /></button>
@@ -146,16 +178,10 @@ export default function ShoppingPage() {
         </div>
       )}
 
-      <Modal open={adding} onClose={() => setAdding(false)} title="Add an item"
-        footer={<><button onClick={() => setAdding(false)} className="btn-ghost">Cancel</button><button onClick={add} disabled={!!busy || !form.name.trim()} className="btn-primary">{busy === "addShoppingItem" && <Spinner />} Add to list</button></>}>
-        <div className="space-y-4">
-          <Field label="Item"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Detergent" maxLength={120} autoFocus /></Field>
-          <Field label="Category"><select className="input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{CATEGORIES.map((x) => <option key={x}>{x}</option>)}</select></Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Quantity (optional)"><input className="input" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} placeholder="e.g. 2 packs" maxLength={60} /></Field>
-            <Field label="Price in naira (optional)" hint="Leave empty for a market estimate."><input className="input" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value.replace(/[^\d.]/g, "") })} /></Field>
-          </div>
-        </div>
+      <Modal open={adding} onClose={() => setAdding(false)} title="Add to your list" subtitle="Several at once is fine."
+        footer={<><button onClick={() => setAdding(false)} className="btn-ghost">Cancel</button><button onClick={add} disabled={!toAdd.length} className="btn-primary">Add {toAdd.length > 1 ? `${toAdd.length} items` : "to list"}</button></>}>
+        <ListAdder items={toAdd} onItems={setToAdd} placeholder={"rice, beans, 2 onions, palm oil"}
+          note={(n) => { const x = onList(n); return !x ? null : x.isPurchased ? "Bought: goes back on the list" : "Already on your list"; }} />
       </Modal>
       </div>
     </>

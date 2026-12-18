@@ -39,7 +39,7 @@ export default function ConfigPage() {
             <button role="switch" aria-checked={market} aria-labelledby="market-switch" disabled={!!busy}
               onClick={() => act("setMarketEnabled", { enabled: !market }, { success: market ? "Market switched off." : "Market switched on." })}
               className={cx("relative mt-1 h-8 w-14 shrink-0 rounded-full transition disabled:opacity-60", market ? "bg-palm-600" : "bg-line")}>
-              <span className={cx("absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all", market ? "left-7" : "left-1")} />
+              <span className={cx("absolute top-1 h-6 w-6 rounded-full bg-surface shadow transition-all", market ? "left-7" : "left-1")} />
             </button>
           </div>
           <p className={cx("mt-3 flex items-center gap-2 text-sm font-semibold", market ? "text-palm-700" : "text-ink-mute")}>{market ? <CheckCircle2 size={16} /> : <XCircle size={16} />}{market ? "On: households can order from vendors." : "Off: the app is a meal planner only."}</p>

@@ -22,7 +22,7 @@ export function MealThumb({ name, drink = false, className }: { name: string; dr
 function StatusPill({ slot, upNext }: { slot: MealSlot; upNext?: boolean }) {
   if (slot.isCompleted) return <span className="badge bg-palm-600 text-white"><Check size={11} /> Cooked</span>;
   if (upNext) return <span className="badge bg-lime-400 text-palm-900">Up next</span>;
-  if (slot.isLocked) return <span className="badge bg-white text-ink"><Lock size={10} /> Locked</span>;
+  if (slot.isLocked) return <span className="badge bg-surface text-ink"><Lock size={10} /> Locked</span>;
   return null;
 }
 
@@ -75,7 +75,7 @@ export function MealCard({ slot, onOpen, compact = false }: { slot: MealSlot; on
   const sides = [slot.proteinName, slot.soupName, slot.swallowName].filter(Boolean).join(" · ");
   return (
     <button onClick={() => onOpen(slot)}
-      className={cx("group w-full rounded-2xl bg-white text-left transition hover:shadow-card", compact ? "p-3" : "p-4", slot.isCompleted && "bg-palm-50")}>
+      className={cx("group w-full rounded-2xl bg-surface text-left transition hover:shadow-card", compact ? "p-3" : "p-4", slot.isCompleted && "bg-palm-50")}>
       <span className="flex items-center justify-between gap-2">
         <span className={cx("badge", p.cls)}>{p.label}</span>
         <span className="flex items-center gap-1.5 text-ink-mute">

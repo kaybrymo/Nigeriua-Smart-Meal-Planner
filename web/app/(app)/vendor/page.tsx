@@ -172,10 +172,10 @@ export default function VendorPage() {
         <Stat label="Products listed" value={state.inventory.length} tone="ink" />
         <Stat label="Completed sales" value={naira(revenue)} tone="gold" />
       </div>
-      <div role="tablist" className="glass no-scrollbar my-6 flex gap-1 overflow-x-auto rounded-full p-1 sm:w-fit">{(["Orders", "Inventory", "Riders", "Business"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("min-h-9 flex-1 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold transition sm:px-5", tab === t ? "bg-white text-ink shadow-sm" : "text-ink-mute hover:text-ink")}>{t}</button>)}</div>
+      <div role="tablist" className="glass no-scrollbar my-6 flex gap-1 overflow-x-auto rounded-full p-1 sm:w-fit">{(["Orders", "Inventory", "Riders", "Business"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("min-h-9 flex-1 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold transition sm:px-5", tab === t ? "bg-surface text-ink shadow-sm" : "text-ink-mute hover:text-ink")}>{t}</button>)}</div>
 
       {tab === "Orders" && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
           <p className="text-sm text-ink-soft"><strong className="text-ink">Testing?</strong> Create a sample dispatch order from your own household, already accepted and being packed.</p>
           <button onClick={() => act("createSampleOrder", {}, { success: "Sample order created. It is ready for you to assign a rider." })} disabled={!!busy} className="btn-outline btn-sm">{busy === "createSampleOrder" ? <Spinner size={13} /> : <FlaskConical size={14} />} Create sample order</button>
         </div>
@@ -320,8 +320,8 @@ export default function VendorPage() {
             <div className="space-y-4">
               {dispatch.order.deliveryAddress && <p className="rounded-xl bg-ivory p-3 text-sm"><span className="eyebrow block">Deliver to</span>{dispatch.order.deliveryAddress}</p>}
               <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Delivery method">
-                <button role="tab" aria-selected={dispatch.mode === "own"} onClick={() => pick(own[0], "own")} className={cx("flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-semibold transition", dispatch.mode === "own" ? "border-palm-600 bg-palm-50 text-palm-800" : "border-line bg-white")}><Bike size={16} /> Own bike or rider</button>
-                <button role="tab" aria-selected={dispatch.mode === "courier"} onClick={() => pick(COURIERS[0], "courier")} className={cx("flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-semibold transition", dispatch.mode === "courier" ? "border-palm-600 bg-palm-50 text-palm-800" : "border-line bg-white")}><Truck size={16} /> Courier partner</button>
+                <button role="tab" aria-selected={dispatch.mode === "own"} onClick={() => pick(own[0], "own")} className={cx("flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-semibold transition", dispatch.mode === "own" ? "border-palm-600 bg-palm-50 text-palm-800" : "border-line bg-surface")}><Bike size={16} /> Own bike or rider</button>
+                <button role="tab" aria-selected={dispatch.mode === "courier"} onClick={() => pick(COURIERS[0], "courier")} className={cx("flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-semibold transition", dispatch.mode === "courier" ? "border-palm-600 bg-palm-50 text-palm-800" : "border-line bg-surface")}><Truck size={16} /> Courier partner</button>
               </div>
               <p className="text-xs text-ink-mute">{dispatch.mode === "own" ? "In-house delivery with your own store motorcycle or staff. No courier fees." : "Hand the order to a courier company. Their rider's details go to the customer."}</p>
               <div className="flex flex-wrap gap-2">{list.map((r) => <button key={r.label} type="button" aria-pressed={dispatch.name === r.name} onClick={() => pick(r, dispatch.mode)} className={cx("chip", dispatch.name === r.name && "chip-on")}>{r.label}</button>)}</div>

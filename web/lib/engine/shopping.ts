@@ -1,6 +1,7 @@
 // Ported from MealRepository.kt / MarketplaceModels.kt: shopping list building and vendor matching.
 import type { InventoryItem, Meal, MealSlot, ShoppingItem, Vendor, VendorMatch } from "../types";
 import { DEMO_DISTANCES } from "../data/demo-vendors";
+import { sameFood } from "../food-names";
 
 const any = (s: string, words: string[]) => words.some((w) => s.includes(w));
 
@@ -69,7 +70,12 @@ export function buildShoppingList(slots: Pick<MealSlot, "mealPeriod" | "mealName
       isPurchased: purchased.has(name.toLowerCase()), isCustom: false, price: raw > 0 ? raw : estimateDefaultNigerianPrice(name),
     };
   });
-  for (const c of existing.filter((e) => e.isCustom)) items.push({ category: c.category, itemName: c.itemName, quantity: c.quantity, isPurchased: c.isPurchased, isCustom: true, price: c.price });
+  for (const c of existing.filter((e) => e.isCustom)) {
+    // Something added by hand that the meals now need too stays one line, keeping its tick.
+    const same = items.find((i) => !i.isCustom && sameFood(i.itemName, c.itemName));
+    if (same) { same.isPurchased ||= c.isPurchased; continue; }
+    items.push({ category: c.category, itemName: c.itemName, quantity: c.quantity, isPurchased: c.isPurchased, isCustom: true, price: c.price });
+  }
   return items;
 }
 

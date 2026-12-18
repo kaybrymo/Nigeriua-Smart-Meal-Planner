@@ -92,7 +92,7 @@ export function WithdrawCard() {
       ) : p.bank ? (
         <>
           <div className="mt-4 flex items-center gap-3 rounded-2xl bg-sand/60 p-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/80 text-ink-soft"><Building2 size={18} /></span>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface/80 text-ink-soft"><Building2 size={18} /></span>
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{p.bank.accountName}</p><p className="truncate text-xs text-ink-mute">{p.bank.bankName} · ••••••{p.bank.accountNumber.slice(-4)}</p></div>
             <button onClick={() => setEditing(true)} className="btn-ghost btn-sm shrink-0">Change</button>
           </div>
@@ -108,7 +108,7 @@ export function WithdrawCard() {
           {p.withdrawals.slice(0, 6).map((w) => {
             const s = WD_STATUS[w.status] ?? WD_STATUS.PROCESSING;
             return (
-              <li key={w.id} className="flex items-center gap-3 rounded-2xl bg-white/50 p-2.5 text-sm">
+              <li key={w.id} className="flex items-center gap-3 rounded-2xl bg-surface/50 p-2.5 text-sm">
                 <s.icon size={16} className="shrink-0 text-ink-mute" />
                 <div className="min-w-0 flex-1"><p className="font-semibold">{money(w.amountKobo - w.feeKobo)}{w.feeKobo > 0 && <span className="ml-1 text-xs font-normal text-ink-mute">after {money(w.feeKobo)} fee</span>}</p><p className="truncate text-xs text-ink-mute"><When iso={w.createdAt} />{w.failureReason ? ` · ${w.failureReason}` : ""}</p></div>
                 <span className={cx("badge shrink-0", s.cls)}>{s.label}</span>

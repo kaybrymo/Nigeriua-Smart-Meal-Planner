@@ -61,7 +61,7 @@ export default function ExplorePage() {
           <button className="btn-accent" disabled={!food.trim()}>Find pairing</button>
         </form>
         {harmony && (
-          <div className="anim-pop mt-5 rounded-3xl bg-white p-4 text-ink">
+          <div className="anim-pop mt-5 rounded-3xl bg-surface p-4 text-ink">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div><p className="eyebrow">{harmony.foodCategory}</p><p className="text-xl font-bold">{harmony.primaryFood}</p></div>
               <div className="flex gap-2">
@@ -105,7 +105,7 @@ export default function ExplorePage() {
                 <button onClick={() => setOpen({ mealName: c.name, ingredients: c.ingredients })} className="text-xs font-semibold text-palm-600 hover:underline">Recipe &amp; pairing</button>
                 {c.prefCategory && (
                   <select value={prefOf(c)} onChange={(e) => act("setPreference", { category: c.prefCategory, itemName: c.name, level: e.target.value })} aria-label={`Preference for ${c.name}`}
-                    className={cx("rounded-lg border px-2 py-1 text-xs font-semibold", prefOf(c) === "FAVOURITE" || prefOf(c) === "PREFERRED" ? "border-palm-200 bg-palm-50 text-palm-700" : prefOf(c) === "AVOID" || prefOf(c) === "NEVER" ? "border-red-200 bg-danger-soft text-danger" : "border-line bg-white text-ink-soft")}>
+                    className={cx("rounded-lg border px-2 py-1 text-xs font-semibold", prefOf(c) === "FAVOURITE" || prefOf(c) === "PREFERRED" ? "border-palm-200 bg-palm-50 text-palm-700" : prefOf(c) === "AVOID" || prefOf(c) === "NEVER" ? "border-red-200 bg-danger-soft text-danger" : "border-line bg-surface text-ink-soft")}>
                     <option value="">No preference</option>
                     {PREF_LEVELS.map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
                   </select>

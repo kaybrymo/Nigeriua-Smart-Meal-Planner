@@ -6,10 +6,12 @@
 // Anything else (a new week's plan, swapping a meal, the AI chef, payments) needs the server and says so.
 
 import { categorizeIngredient, estimateDefaultNigerianPrice } from "./engine/shopping";
-import { DAY_NAMES, type AppState, type Catalog } from "./types";
+import { findFood, kitchenQuantity, pantryCategory } from "./foodstuff";
+import { DAY_NAMES, type AppState, type Catalog, type PantryItem, type ShoppingItem } from "./types";
 
 type P = Record<string, unknown>;
-export type QueuedChange = { type: string; payload: P };
+/** waited: the first try to send it failed, so the phone was offline when it was made. */
+export type QueuedChange = { type: string; payload: P; waited?: boolean };
 
 type Local = {
   /** Fills in what the server needs to apply the change exactly once: a new row's id, or a toggle's end value. */
@@ -27,6 +29,36 @@ const newId = (): string => {
 };
 const text = (p: P, k: string) => (typeof p[k] === "string" ? (p[k] as string).trim() : "");
 const now = () => new Date().toISOString();
+
+type Entry = { id: string; name: string; category?: string; quantity?: string; price?: number };
+const list = (p: P, k: string): Entry[] => (Array.isArray(p[k]) ? (p[k] as Entry[]) : []);
+/** Gives each new item its id once, so the server and the phone agree on it. */
+const withIds = (p: P, k: string): P => ({ ...p, [k]: list(p, k).map((x) => ({ ...x, id: x.id ?? newId() })) });
+
+// The same rules as the server's addToList and addToKitchen, so the phone shows what the server will end up with.
+function listAdd(s: AppState, items: Entry[], isCustom = true): AppState {
+  if (!s.plan || !items.length) return s;
+  let shopping = s.shopping;
+  for (const it of items) {
+    if (shopping.some((x) => x.id === it.id)) continue;
+    const same = findFood(it.name, shopping, (x) => x.itemName);
+    if (same) { if (same.isPurchased) shopping = shopping.map((x) => (x.id === same.id ? { ...x, isPurchased: false } : x)); continue; }
+    const row: ShoppingItem = { id: it.id, planId: s.plan.id, category: it.category || categorizeIngredient(it.name), itemName: it.name, quantity: it.quantity || (isCustom ? "1" : "1 portion"), isPurchased: false, isCustom, price: it.price ?? estimateDefaultNigerianPrice(it.name) };
+    shopping = [...shopping, row];
+  }
+  return { ...s, shopping };
+}
+function kitchenAdd(s: AppState, items: Entry[]): AppState {
+  let pantry = s.pantry;
+  for (const it of items) {
+    if (pantry.some((x) => x.id === it.id)) continue;
+    const same = findFood(it.name, pantry, (x) => x.name);
+    if (same) { if (!same.isAvailable) pantry = pantry.map((x) => (x.id === same.id ? { ...x, isAvailable: true } : x)); continue; }
+    const row: PantryItem = { id: it.id, name: it.name, category: it.category || pantryCategory(it.name), quantity: it.quantity || "In Stock", isAvailable: true, createdAt: now() };
+    pantry = [...pantry, row];
+  }
+  return { ...s, pantry };
+}
 
 export const LOCAL: Record<string, Local> = {
   // Weekly plan
@@ -48,8 +80,25 @@ export const LOCAL: Record<string, Local> = {
 
   // Shopping list
   toggleShoppingItem: {
-    prepare: (s, p) => ({ ...p, value: !s.shopping.find((x) => x.id === p.id)?.isPurchased }),
-    apply: (s, p) => ({ ...s, shopping: s.shopping.map((x) => (x.id === p.id ? { ...x, isPurchased: !!p.value } : x)) }),
+    // Ticking an item as bought also puts it in the kitchen (pantryId is the kitchen row's id if one is needed).
+    prepare: (s, p) => {
+      const value = !s.shopping.find((x) => x.id === p.id)?.isPurchased;
+      return value ? { ...p, value, pantryId: newId() } : { ...p, value };
+    },
+    apply: (s, p) => {
+      const item = s.shopping.find((x) => x.id === p.id);
+      const next = { ...s, shopping: s.shopping.map((x) => (x.id === p.id ? { ...x, isPurchased: !!p.value } : x)) };
+      return item && p.value && p.pantryId ? kitchenAdd(next, [{ id: p.pantryId as string, name: item.itemName, quantity: kitchenQuantity(item.quantity) }]) : next;
+    },
+  },
+  addShoppingItems: { prepare: (_s, p) => withIds(p, "items"), apply: (s, p) => listAdd(s, list(p, "items")) },
+  setShoppingQuantity: { apply: (s, p) => ({ ...s, shopping: s.shopping.map((x) => (x.id === p.id ? { ...x, quantity: text(p, "quantity") } : x)) }) },
+  fillShoppingFromPlan: {
+    prepare: (_s, p) => withIds(p, "items"),
+    apply: (s, p) => {
+      const remove = new Set(Array.isArray(p.remove) ? (p.remove as string[]) : []);
+      return listAdd({ ...s, shopping: s.shopping.filter((x) => x.isPurchased || !remove.has(x.id)) }, list(p, "items"), false);
+    },
   },
   addShoppingItem: {
     prepare: (_s, p) => ({ ...p, id: newId() }),
@@ -76,6 +125,17 @@ export const LOCAL: Record<string, Local> = {
     apply: (s, p) => ({ ...s, pantry: s.pantry.map((x) => (x.id === p.id ? { ...x, name: text(p, "name"), category: text(p, "category"), quantity: text(p, "quantity") || "In Stock" } : x)) }),
   },
   deletePantryItem: { apply: (s, p) => ({ ...s, pantry: s.pantry.filter((x) => x.id !== p.id) }) },
+  addPantryItems: { prepare: (_s, p) => withIds(p, "items"), apply: (s, p) => kitchenAdd(s, list(p, "items")) },
+  setPantryQuantity: { apply: (s, p) => ({ ...s, pantry: s.pantry.map((x) => (x.id === p.id ? { ...x, quantity: text(p, "quantity") } : x)) }) },
+  finishPantryItem: {
+    // Finished goes back on the shopping list when there is a list this week.
+    prepare: (s, p) => (s.plan ? { ...p, listId: newId() } : p),
+    apply: (s, p) => {
+      const item = s.pantry.find((x) => x.id === p.id);
+      const next = { ...s, pantry: s.pantry.map((x) => (x.id === p.id ? { ...x, isAvailable: false } : x)) };
+      return item && p.listId ? listAdd(next, [{ id: p.listId as string, name: item.name }]) : next;
+    },
+  },
 
   // Notifications
   markNotificationRead: { apply: (s, p) => ({ ...s, notifications: s.notifications.map((n) => (n.id === p.id ? { ...n, isRead: true } : n)) }) },

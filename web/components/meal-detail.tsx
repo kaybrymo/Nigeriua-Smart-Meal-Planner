@@ -208,7 +208,7 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
                     <button onClick={() => setPlaying(video.id)} className="group absolute inset-0" aria-label={`Play ${video.title}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={thumb(video)} alt="" className="h-full w-full object-cover opacity-80 transition group-hover:opacity-100" />
-                      <span className="absolute inset-0 grid place-items-center"><span className="grid h-16 w-16 place-items-center rounded-full bg-white/95 text-palm-700 shadow-pop transition group-hover:scale-105"><Play size={26} fill="currentColor" /></span></span>
+                      <span className="absolute inset-0 grid place-items-center"><span className="grid h-16 w-16 place-items-center rounded-full bg-surface/95 text-palm-700 shadow-pop transition group-hover:scale-105"><Play size={26} fill="currentColor" /></span></span>
                     </button>
                   )}
                 </div>

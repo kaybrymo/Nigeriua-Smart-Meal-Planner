@@ -84,10 +84,10 @@ export default function HomePage() {
             <span className="grid h-7 w-7 place-items-center rounded-full bg-lime-400 text-palm-900"><WalletIcon size={14} /></span>{naira(state.wallet.balanceKobo / 100)}
           </Link>
           <Link href="/orders" className="relative grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label={`My orders${openOrders.length ? `, ${openOrders.length} in progress` : ""}`}>
-            <Truck size={18} />{!!openOrders.length && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-suya-600 ring-2 ring-white" />}
+            <Truck size={18} />{!!openOrders.length && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-suya-600 ring-2 ring-surface" />}
           </Link></>}
           <Link href="/notifications" className="relative grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>
-            <Bell size={18} />{!!unread && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-suya-600 ring-2 ring-white" />}
+            <Bell size={18} />{!!unread && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-suya-600 ring-2 ring-surface" />}
           </Link>
         </div>
       </header>
@@ -95,7 +95,7 @@ export default function HomePage() {
       <FoodSearchBar className="mb-4" />
 
       {!state.cookAlerts.enabled && (
-        <Link href="/profile#cook-alerts" className="glass mb-4 flex items-center gap-3 rounded-[22px] px-4 py-3 shadow-card transition hover:bg-white/80">
+        <Link href="/profile#cook-alerts" className="glass mb-4 flex items-center gap-3 rounded-[22px] px-4 py-3 shadow-card transition hover:bg-surface/80">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-suya-600 text-white"><BellRing size={18} /></span>
           <span className="min-w-0 flex-1"><span className="block text-sm font-bold">Get a reminder when it&apos;s time to cook</span><span className="block text-xs text-ink-mute">Pick a time for breakfast, lunch and dinner.</span></span>
           <ArrowRight size={18} className="shrink-0 text-ink-mute" />

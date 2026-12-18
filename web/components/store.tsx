@@ -87,21 +87,22 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
     if (!queue.current.length) return Promise.resolve();
     const run = (async () => {
       setSyncing(true);
+      // Only changes that had to wait for the network are announced; an ordinary tap already showed its own message.
       let sent = 0;
       try {
         while (queue.current.length) {
           const [next, ...rest] = queue.current;
           const json = await post(next.type, next.payload);
           setQueue(rest);
-          if (json.ok) sent++;
-          else toast(`A change made offline could not be saved: ${json.error || "it was refused."}`, "error");
+          if (!json.ok) toast(`${next.waited ? "A change made offline" : "That change"} could not be saved: ${json.error || "it was refused."}`, "error");
+          else if (next.waited) sent++;
           if (json.state) fromServer(json.state);
         }
         setOnline(true);
         if (sent) toast(sent === 1 ? "Your offline change is saved." : `Your ${sent} offline changes are saved.`);
       } catch (e) {
         if (e instanceof SignedOut) window.location.href = "/login";
-        else setOnline(false);
+        else { setOnline(false); setQueue(queue.current.map((c) => (c.waited ? c : { ...c, waited: true }))); }
       } finally {
         setSyncing(false);
         flushing.current = null;
@@ -167,7 +168,8 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
   // On start: use whichever is newer, the page from the server or the copy saved on this phone,
   // then send anything that was changed offline last time.
   useEffect(() => {
-    queue.current = loadQueue(userId);
+    // Anything still queued from last time was made offline.
+    queue.current = loadQueue(userId).map((c) => ({ ...c, waited: true }));
     setPending(queue.current.length);
     const saved = loadSaved(userId);
     if (saved && saved.state.serverTime >= initialState.serverTime) {

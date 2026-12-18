@@ -1,12 +1,15 @@
 "use client";
-import { Check, ChefHat, Pencil, Plus, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
+import { ChefHat, CircleSlash, Pencil, Plus, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AiAnswer, MealDetail, useAi, type MealRef } from "@/components/meal-detail";
+import { AmountStepper } from "@/components/amount-stepper";
+import { ListAdder, QuickChips } from "@/components/quick-add";
 import { useApp } from "@/components/store";
 import { MealThumb } from "@/components/meal-card";
 import { cx, Empty, Field, Modal, Spinner } from "@/components/ui";
 import { FOODSTUFF_SUGGESTIONS } from "@/lib/data/seed";
 import { analyzePantryMatch } from "@/lib/engine/recommendation";
+import { findFood, pantryCategory, type ParsedItem } from "@/lib/foodstuff";
 import type { PantryItem } from "@/lib/types";
 
 const SUGGEST = FOODSTUFF_SUGGESTIONS as Record<string, string[]>;
@@ -17,8 +20,9 @@ export default function PantryPage() {
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<PantryItem | null>(null);
-  const [form, setForm] = useState({ name: "", category: CATEGORIES[0], quantity: "" });
+  const [form, setForm] = useState({ category: CATEGORIES[0] });
   const [picked, setPicked] = useState<string[]>([]);
+  const [typed, setTyped] = useState<ParsedItem[]>([]);
   const [confirm, setConfirm] = useState<null | "resetPantry" | "clearPantry">(null);
   const [open, setOpen] = useState<MealRef | null>(null);
   const ai = useAi();
@@ -37,14 +41,21 @@ export default function PantryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog.meals, state.pantry]);
 
-  const openAdd = () => { setForm({ name: "", category: CATEGORIES[0], quantity: "" }); setPicked([]); setAdding(true); };
+  const inKitchen = (name: string) => findFood(name, state.pantry, (x) => x.name);
+  const onList = (name: string) => state.shopping.find((x) => !x.isPurchased && findFood(name, [x], (y) => y.itemName));
+  const addItems = (items: { name: string; quantity?: string; category?: string }[], success: string) =>
+    act("addPantryItems", { items: items.map((x) => ({ name: x.name, quantity: x.quantity ?? "", category: x.category || pantryCategory(x.name) })) }, { success });
+  const openAdd = () => { setForm({ category: CATEGORIES[0] }); setPicked([]); setTyped([]); setAdding(true); };
+  const toAddCount = picked.length + typed.length;
   const saveAdd = async () => {
-    let ok = true;
-    if (picked.length) ok = (await act("addPantryStaples", { names: picked, category: form.category })).ok;
-    if (ok && form.name.trim()) ok = (await act("addPantryItem", form, { success: "Added to your kitchen." })).ok;
-    else if (ok && picked.length) setAdding(false);
-    if (ok) setAdding(false);
+    const items = [...picked.map((name) => ({ name, category: form.category })), ...typed];
+    if (!items.length) return;
+    const res = await addItems(items, items.length === 1 ? `${items[0].name} added to your kitchen.` : `${items.length} items added to your kitchen.`);
+    if (res.ok) setAdding(false);
   };
+  // One tap when something runs out: marked finished and put back on the shopping list.
+  const finish = (p: PantryItem) => act("finishPantryItem", { id: p.id }, { success: state.plan ? `${p.name} is finished and back on your shopping list.` : `${p.name} marked as finished.` });
+  const restock = (p: PantryItem) => act("togglePantryItem", { id: p.id }, { success: `${p.name} is back in stock.` });
   const heritage = state.household ? (state.household.primaryCuisine === "Mixed Nigerian" ? state.household.secondaryCuisine : state.household.primaryCuisine) : "Nigerian";
 
   return (
@@ -59,6 +70,8 @@ export default function PantryPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <section className="min-w-0">
+          <QuickChips className="mb-4" title="Tap to add" status={(n) => (inKitchen(n)?.isAvailable ? "have" : "none")}
+            onTap={(n) => addItems([{ name: n }], inKitchen(n) ? `${n} is back in stock.` : `${n} added to your kitchen.`)} />
           <div className="relative mb-4">
             <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-mute" />
             <input className="input pl-11" placeholder="Search your kitchen" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search your kitchen" />
@@ -74,14 +87,17 @@ export default function PantryPage() {
                   <h2 className="mb-2 px-1 text-sm font-bold">{g}</h2>
                   <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {filtered.filter((p) => p.category === g).map((p) => (
-                      <li key={p.id} className={cx("card flex items-center gap-2.5 py-2 pl-3 pr-1.5", !p.isAvailable && "bg-sand/60 shadow-none")}>
-                        <button role="checkbox" aria-checked={p.isAvailable} onClick={() => act("togglePantryItem", { id: p.id }, { optimistic: (st) => ({ ...st, pantry: st.pantry.map((x) => (x.id === p.id ? { ...x, isAvailable: !x.isAvailable } : x)) }) })} className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 transition", p.isAvailable ? "border-palm-600 bg-palm-600 text-white" : "border-line bg-white hover:border-palm-400")} aria-label={`${p.name} in stock`}>{p.isAvailable && <Check size={14} strokeWidth={3} />}</button>
+                      <li key={p.id} className={cx("card flex items-center gap-2 py-2 pl-3.5 pr-1.5", !p.isAvailable && "bg-sand/60 shadow-none")}>
                         <div className="min-w-0 flex-1">
                           <p className={cx("truncate text-sm font-semibold", !p.isAvailable && "text-ink-mute line-through")}>{p.name}</p>
-                          <p className="truncate text-xs text-ink-mute">{p.isAvailable ? p.quantity : "Finished"}</p>
+                          {p.isAvailable
+                            ? <AmountStepper className="mt-1" name={p.name} value={p.quantity} onChange={(quantity) => act("setPantryQuantity", { id: p.id, quantity })} />
+                            : <p className="truncate text-xs text-ink-mute">{onList(p.name) ? "Finished · on your shopping list" : "Finished"}</p>}
                         </div>
+                        {p.isAvailable
+                          ? <button onClick={() => finish(p)} className="btn-outline btn-sm shrink-0 !px-3" aria-label={`${p.name} is finished`}><CircleSlash size={14} /> Finished</button>
+                          : <button onClick={() => restock(p)} className="btn-outline btn-sm shrink-0 !px-3" aria-label={`${p.name} is back in stock`}><Plus size={14} /> In stock</button>}
                         <button onClick={() => setEditing(p)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-mute hover:bg-sand hover:text-ink" aria-label={`Edit ${p.name}`}><Pencil size={15} /></button>
-                        <button onClick={() => act("deletePantryItem", { id: p.id }, { success: `${p.name} removed.` })} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-mute hover:bg-danger-soft hover:text-danger" aria-label={`Remove ${p.name}`}><Trash2 size={15} /></button>
                       </li>
                     ))}
                   </ul>
@@ -114,7 +130,7 @@ export default function PantryPage() {
                   </li>
                 ))}
               </ul>
-            ) : <p className="mt-2 text-sm text-ink-mute">Tick a few items in stock to see matching dishes.</p>}
+            ) : <p className="mt-2 text-sm text-ink-mute">Add a few things you have to see matching dishes.</p>}
           </div>
 
           <div className="card p-5">
@@ -126,12 +142,14 @@ export default function PantryPage() {
         </aside>
       </div>
 
-      <Modal open={adding} onClose={() => setAdding(false)} title="Add foodstuff" subtitle="Pick from common items or type your own."
-        footer={<><button onClick={() => setAdding(false)} className="btn-ghost">Cancel</button><button onClick={saveAdd} disabled={!!busy || (!form.name.trim() && !picked.length)} className="btn-primary">{busy && <Spinner />} Add {picked.length + (form.name.trim() ? 1 : 0) || ""} to kitchen</button></>}>
-        <div className="space-y-4">
-          <Field label="Category"><select className="input" value={form.category} onChange={(e) => { setForm({ ...form, category: e.target.value }); setPicked([]); }}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></Field>
+      <Modal open={adding} onClose={() => setAdding(false)} title="Add foodstuff" subtitle="Pick common items, or type or paste your own list."
+        footer={<><button onClick={() => setAdding(false)} className="btn-ghost">Cancel</button><button onClick={saveAdd} disabled={!!busy || !toAddCount} className="btn-primary">{busy && <Spinner />} Add {toAddCount > 1 ? `${toAddCount} items` : "to kitchen"}</button></>}>
+        <div className="space-y-5">
           <div>
             <p className="label">Common items</p>
+            <div className="no-scrollbar -mx-5 mb-2.5 flex gap-1.5 overflow-x-auto px-5 pb-1 sm:-mx-6 sm:px-6" role="tablist" aria-label="Kind of foodstuff">
+              {CATEGORIES.map((c) => <button key={c} type="button" role="tab" aria-selected={form.category === c} onClick={() => setForm({ category: c })} className={cx("chip shrink-0 !min-h-8 !py-1 !text-xs", form.category === c && "chip-on")}>{c}</button>)}
+            </div>
             <div className="flex flex-wrap gap-2">
               {(SUGGEST[form.category] ?? []).map((n) => {
                 const owned = have.has(n.toLowerCase());
@@ -140,20 +158,22 @@ export default function PantryPage() {
               })}
             </div>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Something else"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Ofada rice" maxLength={120} /></Field>
-            <Field label="Quantity (optional)"><input className="input" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} placeholder="e.g. 2 derica" maxLength={60} /></Field>
-          </div>
+          <ListAdder items={typed} onItems={setTyped} placeholder={"rice, beans, 2 onions, palm oil"}
+            note={(n) => { const x = inKitchen(n); return !x ? null : x.isAvailable ? "Already in your kitchen" : "Finished: back in stock"; }} />
         </div>
       </Modal>
 
       <Modal open={!!editing} onClose={() => setEditing(null)} title="Edit item"
-        footer={<><button onClick={() => setEditing(null)} className="btn-ghost">Cancel</button><button disabled={!!busy || !editing?.name.trim()} onClick={async () => { if (editing && (await act("updatePantryItem", { ...editing }, { success: "Saved." })).ok) setEditing(null); }} className="btn-primary">Save</button></>}>
+        footer={<><button onClick={() => { if (editing) void act("deletePantryItem", { id: editing.id }, { success: `${editing.name} removed.` }); setEditing(null); }} className="btn-danger mr-auto"><Trash2 size={15} /> Remove</button><button onClick={() => setEditing(null)} className="btn-ghost">Cancel</button><button disabled={!!busy || !editing?.name.trim()} onClick={async () => { if (editing && (await act("updatePantryItem", { ...editing }, { success: "Saved." })).ok) setEditing(null); }} className="btn-primary">Save</button></>}>
         {editing && (
           <div className="space-y-4">
             <Field label="Name"><input className="input" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} maxLength={120} /></Field>
             <Field label="Category"><select className="input" value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })}>{[...new Set([...CATEGORIES, editing.category])].map((c) => <option key={c}>{c}</option>)}</select></Field>
-            <Field label="Quantity"><input className="input" value={editing.quantity} onChange={(e) => setEditing({ ...editing, quantity: e.target.value })} maxLength={60} /></Field>
+            <div>
+              <p className="label">Amount</p>
+              <AmountStepper name={editing.name} value={editing.quantity} onChange={(quantity) => setEditing({ ...editing, quantity })} />
+            </div>
+            <Field label="Or describe it" hint="For amounts like “half paint rubber”."><input className="input" value={editing.quantity} onChange={(e) => setEditing({ ...editing, quantity: e.target.value })} maxLength={60} /></Field>
           </div>
         )}
       </Modal>

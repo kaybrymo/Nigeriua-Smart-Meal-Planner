@@ -51,7 +51,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, wide =
           <button onClick={onClose} className="-mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink/5 text-ink-soft transition hover:bg-ink/10 active:scale-95" aria-label="Close"><X size={17} /></button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
-        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink/5 bg-white/40 px-5 py-3.5 sm:px-6">{footer}</div>}
+        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink/5 bg-surface/40 px-5 py-3.5 sm:px-6">{footer}</div>}
       </div>
     </div>,
     document.body,

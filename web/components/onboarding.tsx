@@ -12,7 +12,7 @@ const STEPS = ["Household", "Cuisine", "Tastes"];
 
 function Counter({ label, hint, value, min, onChange }: { label: string; hint: string; value: number; min: number; onChange: (n: number) => void }) {
   return (
-    <div className="flex items-center justify-between rounded-2xl border border-line bg-white p-4">
+    <div className="flex items-center justify-between rounded-2xl border border-line bg-surface p-4">
       <div><p className="text-sm font-semibold">{label}</p><p className="text-xs text-ink-mute">{hint}</p></div>
       <div className="flex items-center gap-3">
         <button type="button" onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} className="btn-outline h-9 w-9 rounded-full p-0" aria-label={`Fewer ${label}`}><Minus size={15} /></button>
@@ -154,7 +154,7 @@ export function OnboardingWizard({ userName, meals, market }: { userName: string
                 <button type="button" onClick={() => setShowPopular(true)} className="btn-outline btn-sm">Also show dishes popular across Nigeria ({popular.length})</button>
               )}
             </div>
-            <label className="flex items-start gap-3 rounded-2xl border border-line bg-white p-4">
+            <label className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-4">
               <input type="checkbox" checked={stock} onChange={(e) => setStock(e.target.checked)} className="mt-0.5 h-4 w-4 accent-palm-600" />
               <span><span className="block text-sm font-semibold">Start my kitchen with common Nigerian staples</span><span className="block text-xs text-ink-mute">Rice, beans, garri, palm oil and more. Untick what you do not have later.</span></span>
             </label>

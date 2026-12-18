@@ -5,6 +5,7 @@ import { DEFAULT_PANTRY_ITEMS } from "../data/seed";
 import { alternativeDrink, findAlternativeMeal, generateWeekPlan, type NewSlot, type PlanInput } from "../engine/recommendation";
 import { buildShoppingList, categorizeIngredient, estimateDefaultNigerianPrice, matchVendors, naira } from "../engine/shopping";
 import { seedDemoVendors } from "../seed";
+import { findFood, kitchenQuantity, pantryCategory } from "../foodstuff";
 import { DAY_NAMES, RIDER_VEHICLES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type SessionUser, type ShoppingItem, type Vendor } from "../types";
 import { askGemini, encryptSecret } from "./gemini";
 import { isDemoTester, loadCatalog, resolveVendor } from "./state";
@@ -96,6 +97,54 @@ async function rebuildShopping(c: Ctx, planId: string, input?: PlanInput): Promi
   await d.run("DELETE FROM shopping_list_items WHERE plan_id = $1", [planId]);
   await insertMany(d, "shopping_list_items", ["id", "plan_id", "category", "item_name", "quantity", "is_purchased", "is_custom", "price"],
     items.map((i) => [newId(), planId, i.category, i.itemName, i.quantity, i.isPurchased, i.isCustom, i.price]));
+}
+
+// ---------- shopping list and kitchen, shared by several actions ----------
+type NewEntry = { id: string; name: string; category: string; quantity: string; price?: number };
+
+/** Items sent as a list: each needs a name; the id is the phone's own, so a resent change adds nothing twice. */
+function entries(p: P, key: string, max = 60): NewEntry[] {
+  const raw = Array.isArray(p[key]) ? (p[key] as unknown[]).slice(0, max) : [];
+  return raw.filter((x): x is P => !!x && typeof x === "object").flatMap((x) => {
+    const name = optStr(x, "name", 120);
+    if (!name) return [];
+    const price = x.price == null || x.price === "" ? undefined : Number(x.price);
+    return [{ id: clientId(x), name, category: optStr(x, "category", 80), quantity: optStr(x, "quantity", 60), price: price != null && Number.isFinite(price) && price >= 0 ? price : undefined }];
+  });
+}
+const ids = (p: P, key: string): string[] => (Array.isArray(p[key]) ? (p[key] as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 200) : []);
+
+/**
+ * Puts items on the shopping list. Something already there and not bought is left alone, something bought earlier
+ * this week goes back on the list, and anything else is added.
+ */
+async function addToList(c: Ctx, planId: string, items: NewEntry[], isCustom = true): Promise<void> {
+  if (!items.length) return;
+  const list = await c.d.q<{ id: string; itemName: string; isPurchased: boolean }>("SELECT id, item_name, is_purchased FROM shopping_list_items WHERE plan_id = $1", [planId]);
+  const rows: unknown[][] = [];
+  for (const it of items) {
+    if (list.some((x) => x.id === it.id)) continue;
+    const same = findFood(it.name, list, (x) => x.itemName);
+    if (same) { if (same.isPurchased) { await c.d.run("UPDATE shopping_list_items SET is_purchased = false WHERE id = $1", [same.id]); same.isPurchased = false; } continue; }
+    rows.push([it.id, planId, it.category || categorizeIngredient(it.name), it.name, it.quantity || (isCustom ? "1" : "1 portion"), isCustom, it.price ?? estimateDefaultNigerianPrice(it.name)]);
+    list.push({ id: it.id, itemName: it.name, isPurchased: false });
+  }
+  await insertMany(c.d, "shopping_list_items", ["id", "plan_id", "category", "item_name", "quantity", "is_custom", "price"], rows);
+}
+
+/** Puts items in the kitchen. Something already there is marked in stock again instead of added a second time. */
+async function addToKitchen(c: Ctx, items: NewEntry[]): Promise<void> {
+  if (!items.length) return;
+  const have = await c.d.q<{ id: string; name: string; isAvailable: boolean }>("SELECT id, name, is_available FROM pantry_items WHERE user_id = $1", [c.user.id]);
+  const rows: unknown[][] = [];
+  for (const it of items) {
+    if (have.some((x) => x.id === it.id)) continue;
+    const same = findFood(it.name, have, (x) => x.name);
+    if (same) { if (!same.isAvailable) { await c.d.run("UPDATE pantry_items SET is_available = true WHERE id = $1", [same.id]); same.isAvailable = true; } continue; }
+    rows.push([it.id, c.user.id, it.name, it.category || pantryCategory(it.name), it.quantity || "In Stock"]);
+    have.push({ id: it.id, name: it.name, isAvailable: true });
+  }
+  await insertMany(c.d, "pantry_items", ["id", "user_id", "name", "category", "quantity"], rows);
 }
 
 function mondayOf(date = new Date()): string {
@@ -360,7 +409,26 @@ export const handlers: Record<string, Handler> = {
   // Shopping list
   async toggleShoppingItem(c, p) {
     const v = target(p);
-    await c.d.run("UPDATE shopping_list_items i SET is_purchased = COALESCE($3, NOT is_purchased) FROM weekly_plans w WHERE w.id = i.plan_id AND w.user_id = $2 AND i.id = $1", [str(p, "id"), c.user.id, v]);
+    const row = await c.d.one<{ itemName: string; quantity: string; isPurchased: boolean }>(
+      "UPDATE shopping_list_items i SET is_purchased = COALESCE($3, NOT is_purchased) FROM weekly_plans w WHERE w.id = i.plan_id AND w.user_id = $2 AND i.id = $1 RETURNING i.item_name, i.quantity, i.is_purchased",
+      [str(p, "id"), c.user.id, v]);
+    // Bought means it is in the kitchen now, so nobody has to type it twice.
+    if (row?.isPurchased && p.pantryId != null) await addToKitchen(c, [{ id: clientId({ id: p.pantryId }), name: row.itemName, category: "", quantity: kitchenQuantity(row.quantity) }]);
+  },
+  async addShoppingItems(c, p) {
+    const items = entries(p, "items");
+    if (!items.length) fail("Add at least one item.");
+    await addToList(c, await activePlanId(c), items);
+  },
+  async setShoppingQuantity(c, p) {
+    await c.d.run("UPDATE shopping_list_items i SET quantity = $3 FROM weekly_plans w WHERE w.id = i.plan_id AND w.user_id = $2 AND i.id = $1", [str(p, "id"), c.user.id, str(p, "quantity", 60)]);
+  },
+  /** Everything this week's meals need that is not in the kitchen goes on the list; what the kitchen already has comes off. */
+  async fillShoppingFromPlan(c, p) {
+    const planId = await activePlanId(c);
+    const remove = ids(p, "remove");
+    if (remove.length) await c.d.run("DELETE FROM shopping_list_items WHERE plan_id = $1 AND id = ANY($2::text[]) AND NOT is_purchased", [planId, remove]);
+    await addToList(c, planId, entries(p, "items", 120), false);
   },
   async addShoppingItem(c, p) {
     const planId = await activePlanId(c);
@@ -393,6 +461,19 @@ export const handlers: Record<string, Handler> = {
   },
   async updatePantryItem(c, p) {
     await c.d.run("UPDATE pantry_items SET name=$3, category=$4, quantity=$5 WHERE id=$1 AND user_id=$2", [str(p, "id"), c.user.id, str(p, "name", 120), str(p, "category", 80), optStr(p, "quantity", 60) || "In Stock"]);
+  },
+  async addPantryItems(c, p) {
+    const items = entries(p, "items");
+    if (!items.length) fail("Add at least one item.");
+    await addToKitchen(c, items);
+  },
+  async setPantryQuantity(c, p) {
+    await c.d.run("UPDATE pantry_items SET quantity = $3 WHERE id = $1 AND user_id = $2", [str(p, "id"), c.user.id, str(p, "quantity", 60)]);
+  },
+  /** One tap when something runs out: it is marked finished and goes back on the shopping list. */
+  async finishPantryItem(c, p) {
+    const row = await c.d.one<{ name: string }>("UPDATE pantry_items SET is_available = false WHERE id = $1 AND user_id = $2 RETURNING name", [str(p, "id"), c.user.id]);
+    if (row && p.listId != null) await addToList(c, await activePlanId(c), [{ id: clientId({ id: p.listId }), name: row.name, category: "", quantity: "" }]);
   },
   async deletePantryItem(c, p) {
     await c.d.run("DELETE FROM pantry_items WHERE id = $1 AND user_id = $2", [str(p, "id"), c.user.id]);
