@@ -73,7 +73,7 @@ export default function PantryPage() {
           <QuickChips className="mb-4" title="Tap to add" status={(n) => (inKitchen(n)?.isAvailable ? "have" : "none")}
             onTap={(n) => addItems([{ name: n }], inKitchen(n) ? `${n} is back in stock.` : `${n} added to your kitchen.`)} />
           <div className="relative mb-4">
-            <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-mute" />
+            <Search size={16} className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-ink-mute" />
             <input className="input pl-11" placeholder="Search your kitchen" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search your kitchen" />
           </div>
           {!state.pantry.length ? (

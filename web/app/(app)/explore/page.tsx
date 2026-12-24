@@ -84,7 +84,7 @@ export default function ExplorePage() {
       </div>
       <div className="mb-5 flex flex-wrap gap-3">
         <div className="relative min-w-[220px] flex-1">
-          <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-mute" />
+          <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-ink-mute" />
           <input className="input pl-10" placeholder={`Search ${tab.toLowerCase()}`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
         </div>
         {tags.length > 2 && <select className="input w-auto max-w-[260px]" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter">{tags.map((t) => <option key={t}>{t}</option>)}</select>}

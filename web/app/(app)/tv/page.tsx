@@ -14,7 +14,7 @@ export default function KitchenTvPage() {
     <>
       <PageHeader eyebrow="Discover" title="Nigerian Kitchen TV" description="Step-by-step cooking videos from Nigerian cooks on YouTube. Each one is listed under the dish it actually teaches." />
       <div className="relative mb-4">
-        <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-mute" />
+        <Search size={16} className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-ink-mute" />
         <input className="input pl-11" placeholder="Search a dish or channel, e.g. egusi, jollof, akara" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search videos" />
       </div>
       <div className="no-scrollbar mb-6 flex gap-1.5 overflow-x-auto pb-1">{DISH_CATEGORIES.map((c) => <button key={c} onClick={() => setCat(c)} aria-pressed={cat === c} className={cx("chip shrink-0", cat === c && "chip-on")}>{c}</button>)}</div>

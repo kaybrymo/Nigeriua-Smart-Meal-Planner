@@ -22,7 +22,7 @@ function TextInput({ name, label, type = "text", icon: Icon, error, autoComplete
     <div>
       <label htmlFor={name} className="label">{label}</label>
       <div className="relative">
-        <Icon size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-mute" />
+        <Icon size={16} className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-ink-mute" />
         <input id={name} name={name} type={type} autoComplete={autoComplete} defaultValue={defaultValue} placeholder={placeholder} required
           aria-invalid={!!error} aria-describedby={error ? `${name}-error` : undefined} className={cx("input pl-10", error && "input-error")} />
       </div>
@@ -39,7 +39,7 @@ function PasswordInput({ name, label, error, autoComplete, value, onChange }: {
     <div>
       <label htmlFor={name} className="label">{label}</label>
       <div className="relative">
-        <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-mute" />
+        <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-ink-mute" />
         <input id={name} name={name} type={show ? "text" : "password"} autoComplete={autoComplete} required value={value}
           onChange={onChange ? (e) => onChange(e.target.value) : undefined}
           aria-invalid={!!error} aria-describedby={error ? `${name}-error` : undefined} className={cx("input px-10", error && "input-error")} />
@@ -105,7 +105,7 @@ export function SignupForm({ referral = "" }: { referral?: string }) {
         <div>
           <label htmlFor="ref" className="label">Referral code <span className="font-normal text-ink-mute">(optional)</span></label>
           <div className="relative">
-            <Gift size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-mute" />
+            <Gift size={16} className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-ink-mute" />
             <input id="ref" name="ref" autoComplete="off" autoCapitalize="characters" maxLength={12} defaultValue={state.values?.ref ?? referral} placeholder="e.g. K7M2QXB"
               aria-invalid={!!state.fields?.ref} aria-describedby={state.fields?.ref ? "ref-error" : undefined} className={cx("input pl-10 font-mono uppercase tracking-widest", state.fields?.ref && "input-error")} />
           </div>

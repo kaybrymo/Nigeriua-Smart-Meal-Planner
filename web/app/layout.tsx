@@ -2,10 +2,14 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ThemeSync } from "@/components/theme";
 import { THEME_SCRIPT } from "@/lib/theme";
+import { SITE_TAGLINE, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: { default: "Nigerian Smart Meal Planner", template: "%s · Smart Meal Planner" },
-  description: "Weekly Nigerian meal timetables, kitchen inventory and shopping lists for your household.",
+  description: SITE_TAGLINE,
+  metadataBase: new URL(SITE_URL),
+  openGraph: { type: "website", siteName: "Smart Meal Planner", title: "Smart Meal Planner · Nigerian meals, planned for the week", description: SITE_TAGLINE, url: "/" },
+  twitter: { card: "summary_large_image", title: "Smart Meal Planner · Nigerian meals, planned for the week", description: SITE_TAGLINE },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Meal Planner", statusBarStyle: "default" },
 };

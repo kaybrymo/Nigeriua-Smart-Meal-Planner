@@ -137,7 +137,7 @@ export default function ShoppingPage() {
           <section className="min-w-0">
             <QuickChips className="mb-4" title="Tap to add" status={(n) => (onList(n) && !onList(n)!.isPurchased ? "have" : "none")} onTap={(n) => addItems([{ name: n, quantity: "" }], `${n} added to your list.`)} />
             <div className="no-print relative mb-3">
-              <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-mute" />
+              <Search size={16} className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-ink-mute" />
               <input className="input pl-11" placeholder="Search your list" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search your list" />
             </div>
             <div className="no-print no-scrollbar mb-4 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Category">

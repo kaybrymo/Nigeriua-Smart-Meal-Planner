@@ -1,6 +1,0 @@
-{
-  "name": "Nigerian Smart Meal Planner",
-  "description": "Smart, data-driven Nigerian household meal planning app with weekly timetable generation, rotation engine, kitchen foodstuff inventory, shopping list, and customizable food preferences.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

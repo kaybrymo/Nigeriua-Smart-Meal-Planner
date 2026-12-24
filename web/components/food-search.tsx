@@ -125,7 +125,7 @@ export function FoodSearch() {
       <Modal open={open} onClose={() => setOpen(false)} title="How do I cook…?" subtitle="Search any Nigerian food for its recipe, method and videos.">
         <div className="space-y-5">
           <div className="relative">
-            <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-mute" />
+            <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-ink-mute" />
             <input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setActive(0); }} onKeyDown={onKey} maxLength={80}
               placeholder="e.g. Egusi soup, Moi moi, Ofada stew" aria-label="Search for a food" className="input pl-10 pr-10"
               role="combobox" aria-expanded={rows.length > 0} aria-controls="food-results" aria-activedescendant={rows.length ? `food-option-${active}` : undefined} autoComplete="off" enterKeyHint="search" />

@@ -19,7 +19,8 @@ export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const authed = await signedIn(req);
   const isPublic = PUBLIC.includes(pathname);
-  if (pathname === "/") return NextResponse.redirect(new URL(authed ? "/home" : "/login", req.url));
+  // Signed-out visitors see the landing page at "/"; signed-in people go straight to their week.
+  if (pathname === "/") return authed ? NextResponse.redirect(new URL("/home", req.url)) : NextResponse.next();
   if (!authed && !isPublic) {
     const url = new URL("/login", req.url);
     if (pathname !== "/home") url.searchParams.set("next", pathname + search);
@@ -30,5 +31,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js|\\.well-known|.*\\.(?:png|jpg|svg|ico|webp)$).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js|opengraph-image|twitter-image|\\.well-known|.*\\.(?:png|jpg|svg|ico|webp)$).*)"],
 };
