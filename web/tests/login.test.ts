@@ -12,6 +12,8 @@ Object.assign(process.env, { DATABASE_URL: url, AUTH_SECRET: "only-for-tests-onl
 const { loginAction, signupAction } = await import("../app/(auth)/actions");
 const { db } = await import("../lib/db");
 
+// A network of its own, so sign-ups from earlier runs do not count.
+(globalThis as { testHeaders?: Record<string, string> }).testHeaders = { "x-real-ip": randomUUID() };
 const PASSWORD = "Right#12345";
 const emails: string[] = [];
 const newEmail = () => { const e = `${randomUUID()}@test.invalid`; emails.push(e); return e; };

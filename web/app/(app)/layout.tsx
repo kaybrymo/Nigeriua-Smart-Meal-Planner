@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/api/signed-out");
   if (!user.onboarded) redirect("/onboarding");
   const d = await db();
   const [state, catalog] = await Promise.all([loadState(d, user), loadCatalog(d)]);

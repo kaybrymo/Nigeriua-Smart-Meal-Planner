@@ -6,6 +6,7 @@ import { chefDish, DISH_KINDS, type DishKind } from "@/lib/chef";
 import { CUISINES } from "@/lib/data/seed";
 import { chefLimits, claimQuestion, claimShared } from "@/lib/server/chef-limit";
 import { askGemini, decryptSecret, GEMINI_MODEL as MODEL } from "@/lib/server/gemini";
+import { tooMany } from "@/lib/server/limits";
 import { requireUser, sameOrigin } from "@/lib/server/session";
 import { loadCatalog } from "@/lib/server/state";
 
@@ -95,6 +96,8 @@ export async function POST(req: Request) {
   if (!sameOrigin(req)) return refuse("Request blocked.", 403);
   const user = await requireUser();
   if (user instanceof NextResponse) return user;
+  const busy = await tooMany(user.id, "read");
+  if (busy) return busy;
   const body = (await req.json().catch(() => null)) ?? {};
   const kind: unknown = body.kind;
 

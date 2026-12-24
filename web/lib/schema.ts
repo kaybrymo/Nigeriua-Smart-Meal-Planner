@@ -216,6 +216,13 @@ CREATE TABLE IF NOT EXISTS vendor_riders (
   available boolean NOT NULL DEFAULT true, is_demo boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- Raised when the password changes; a login carries the number it was made with and ends when it no longer matches.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version int NOT NULL DEFAULT 0;
+-- Where a sign-in attempt came from: a scrambled network, or a device that signed in to this account before.
+ALTER TABLE login_attempts ADD COLUMN IF NOT EXISTS client text;
+-- Requests counted per person or network (see lib/server/limits.ts).
+CREATE TABLE IF NOT EXISTS rate_limits (bucket text PRIMARY KEY, ends_at timestamptz NOT NULL, used int NOT NULL);
+
 CREATE INDEX IF NOT EXISTS vendor_riders_vendor_idx ON vendor_riders (vendor_id);
 ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS rider_id text;
 

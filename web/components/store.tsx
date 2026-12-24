@@ -34,6 +34,9 @@ const OFFLINE_MSG = "You're offline. This needs a connection, so try again when 
 
 class Offline extends Error {}
 class SignedOut extends Error {}
+/** The server asked this phone to slow down. */
+class Busy extends Error {}
+const BUSY_MSG = "That was a lot at once. Your changes are kept and will be saved shortly.";
 
 export function AppProvider({ initialState, initialCatalog, children }: { initialState: AppState; initialCatalog: Catalog; children: ReactNode }) {
   const [state, setState] = useState(initialState);
@@ -49,6 +52,8 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
   const userId = initialState.user.id;
   // The queue lives in a ref (and on the phone) so changes made in quick succession are never lost between renders.
   const queue = useRef<QueuedChange[]>([]);
+  /** The last try to send the queue was turned away because too much was sent at once. */
+  const slowed = useRef(false);
   const flushing = useRef<Promise<void> | null>(null);
 
   const toast = useCallback((text: string, kind: "ok" | "error" = "ok") => {
@@ -83,6 +88,7 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
     const json = await res.json().catch(() => null);
     // No JSON usually means a proxy or captive-portal page rather than our server: treat it as offline.
     if (!json) throw new Offline();
+    if (res.status === 429) throw new Busy(json.error);
     return json as { ok: boolean; error?: string; state?: AppState; catalog?: Catalog; data?: unknown };
   }, [headers]);
 
@@ -92,6 +98,7 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
     if (!queue.current.length) return Promise.resolve();
     const run = (async () => {
       setSyncing(true);
+      slowed.current = false;
       // Only changes that had to wait for the network are announced; an ordinary tap already showed its own message.
       let sent = 0;
       try {
@@ -106,7 +113,9 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
         setOnline(true);
         if (sent) toast(sent === 1 ? "Your offline change is saved." : `Your ${sent} offline changes are saved.`);
       } catch (e) {
-        if (e instanceof SignedOut) window.location.href = "/login";
+        if (e instanceof SignedOut) window.location.href = "/api/signed-out";
+        // Kept in the queue: the regular refresh tries again.
+        else if (e instanceof Busy) slowed.current = true;
         else { setOnline(false); setQueue(queue.current.map((c) => (c.waited ? c : { ...c, waited: true }))); }
       } finally {
         setSyncing(false);
@@ -121,7 +130,7 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
     if (queue.current.length) { await flush(); if (queue.current.length) return; }
     try {
       const res = await fetch("/api/state", { headers: headers(), cache: "no-store" });
-      if (res.status === 401) { window.location.href = "/login"; return; }
+      if (res.status === 401) { window.location.href = "/api/signed-out"; return; }
       const json = await res.json();
       if (json.ok) { fromServer(json.state); setOnline(true); }
     } catch { setOnline(false); /* keep showing what is saved on the phone */ }
@@ -141,7 +150,7 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
     if (!navigator.onLine) { toast(OFFLINE_MSG, "error"); return { ok: false }; }
     // Everything else needs the server, after any offline changes have reached it.
     await flush();
-    if (queue.current.length) { toast(OFFLINE_MSG, "error"); return { ok: false }; }
+    if (queue.current.length) { toast(slowed.current ? BUSY_MSG : OFFLINE_MSG, "error"); return { ok: false }; }
     if (opts.optimistic) setState(opts.optimistic);
     else setBusy(type);
     try {
@@ -153,9 +162,9 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
       if (opts.success && !opts.silent) toast(opts.success);
       return { ok: true, data: json.data as never };
     } catch (e) {
-      if (e instanceof SignedOut) { window.location.href = "/login"; return { ok: false }; }
-      setOnline(false);
-      toast(OFFLINE_MSG, "error");
+      if (e instanceof SignedOut) { window.location.href = "/api/signed-out"; return { ok: false }; }
+      if (e instanceof Busy) toast(e.message, "error");
+      else { setOnline(false); toast(OFFLINE_MSG, "error"); }
       if (opts.optimistic) void refresh();
       return { ok: false };
     } finally {
