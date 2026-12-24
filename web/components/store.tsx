@@ -2,12 +2,15 @@
 import { CheckCircle2, XCircle } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LOCAL, loadQueue, loadSaved, replay, save, saveQueue, type QueuedChange } from "@/lib/offline";
-import type { AppState, Catalog } from "@/lib/types";
+import { avoidFrom, slotConflicts } from "@/lib/avoid";
+import type { AppState, Catalog, MealSlot } from "@/lib/types";
 
 type Toast = { id: number; kind: "ok" | "error"; text: string };
 type ActOptions = { success?: string; silent?: boolean; /** Applied to the screen at once, then replaced by the server result (or rolled back on failure). */ optimistic?: (s: AppState) => AppState };
 type Store = {
   state: AppState;
+  /** Planned dishes left out of `state.slots` because they hold a food the household never eats. */
+  held: Held[];
   catalog: Catalog;
   /** Name of the action currently running, for button spinners. */
   busy: string | null;
@@ -22,6 +25,8 @@ type Store = {
   pending: number;
   syncing: boolean;
 };
+
+export type Held = { slot: MealSlot; foods: string[] };
 
 const Ctx = createContext<Store | null>(null);
 const ACTING_KEY = "nsmp_acting_vendor";
@@ -211,8 +216,17 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
     }).catch(() => { /* the app still works online without it */ });
   }, []);
 
-  const value = useMemo(() => ({ state, catalog, busy, act, refresh, toast, actingVendorId, setActingVendor, online, pending, syncing }),
-    [state, catalog, busy, act, refresh, toast, actingVendorId, setActingVendor, online, pending, syncing]);
+  // A planned dish with something the household never eats is held back from every screen until it is replaced.
+  const { visible, held } = useMemo(() => {
+    const avoid = avoidFrom(state.preferences);
+    const out: Held[] = avoid.active ? state.slots.filter((s) => !s.isCompleted).map((slot) => ({ slot, foods: slotConflicts(avoid, slot, catalog) })).filter((x) => x.foods.length) : [];
+    if (!out.length) return { visible: state, held: out };
+    const ids = new Set(out.map((x) => x.slot.id));
+    return { visible: { ...state, slots: state.slots.filter((s) => !ids.has(s.id)) }, held: out };
+  }, [state, catalog]);
+
+  const value = useMemo(() => ({ state: visible, held, catalog, busy, act, refresh, toast, actingVendorId, setActingVendor, online, pending, syncing }),
+    [visible, held, catalog, busy, act, refresh, toast, actingVendorId, setActingVendor, online, pending, syncing]);
 
   return (
     <Ctx.Provider value={value}>

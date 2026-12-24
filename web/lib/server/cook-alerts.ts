@@ -2,7 +2,9 @@ import "server-only";
 import webpush from "web-push";
 import type { Db } from "../db";
 import { ALERT_PERIODS, alertMessage, alertTag, DEFAULT_ALERT_TIMES, duePeriods, localNow, type AlertPeriod, type AlertTimes } from "../cook-alerts";
-import type { MealSlot } from "../types";
+import { avoidFrom, slotConflicts } from "../avoid";
+import type { MealSlot, Preference } from "../types";
+import { loadCatalog } from "./state";
 
 /**
  * Phone notifications use Web Push. The site needs a key pair, set as VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY
@@ -78,10 +80,15 @@ export async function sendDueCookAlerts(d: Db, now = new Date()): Promise<{ chec
 }
 
 export async function todaysSlot(d: Db, userId: string, weekday: number, period: AlertPeriod): Promise<MealSlot | undefined> {
-  return (await d.one<MealSlot>(
+  const slot = await d.one<MealSlot>(
     `SELECT s.* FROM meal_slots s JOIN weekly_plans w ON w.id = s.plan_id
      WHERE w.user_id = $1 AND w.is_active AND s.day_of_week = $2 AND s.meal_period = $3 ORDER BY w.created_at DESC LIMIT 1`,
-    [userId, weekday, period])) ?? undefined;
+    [userId, weekday, period]);
+  if (!slot) return undefined;
+  // A dish with something the household never eats is not named in an alert.
+  const preferences = await d.q<Preference>("SELECT id, category, item_name, level FROM user_preferences WHERE user_id = $1", [userId]);
+  const avoid = avoidFrom(preferences);
+  return !slot.isCompleted && avoid.active && slotConflicts(avoid, slot, await loadCatalog(d)).length ? undefined : slot;
 }
 
 export { ALERT_PERIODS };

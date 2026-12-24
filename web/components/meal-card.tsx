@@ -1,8 +1,11 @@
 "use client";
-import { Check, CupSoda, Lock, RefreshCw, UtensilsCrossed } from "lucide-react";
+import { Check, CircleSlash, CupSoda, Lock, RefreshCw, UtensilsCrossed } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
+import { inWords } from "@/lib/avoid";
 import { foodPhoto } from "@/lib/food-photos";
 import type { MealSlot } from "@/lib/types";
+import type { Held } from "./store";
 import { cx, PERIOD_STYLE, Spinner } from "./ui";
 
 export const PERIOD_ORDER = ["BREAKFAST", "LUNCH", "DINNER", "DRINK"];
@@ -65,6 +68,32 @@ export function MealRow({ slot, onOpen, onSwap, swapping }: { slot: MealSlot; on
           {swapping ? <Spinner size={12} /> : <RefreshCw size={12} />} Swap
         </button>
       )}
+    </div>
+  );
+}
+
+/** One day's meals in order. A period with no slot is empty, or held back for a food the household never eats. */
+export type DayEntry = { period: string; slot?: MealSlot; held?: Held };
+export const dayEntries = (slots: MealSlot[], held: Held[], day: number): DayEntry[] => PERIOD_ORDER.flatMap((period): DayEntry[] => {
+  const here = slots.filter((s) => s.dayOfWeek === day && s.mealPeriod === period);
+  return here.length ? here.map((slot) => ({ period, slot })) : [{ period, held: held.find((h) => h.slot.dayOfWeek === day && h.slot.mealPeriod === period) }];
+});
+
+/** Says why a meal is empty, and lets the household try again or change its choices. */
+export function EmptyMealRow({ entry, onFill, filling }: { entry: DayEntry; onFill: () => void; filling: boolean }) {
+  const p = PERIOD_STYLE[entry.period] ?? PERIOD_STYLE.LUNCH;
+  const drink = entry.period === "DRINK";
+  return (
+    <div className="flex items-center gap-3 rounded-[22px] border border-dashed border-ink-mute/40 p-2.5 pr-3">
+      <span aria-hidden className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-sand text-ink-mute"><CircleSlash size={20} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="eyebrow">{p.label}</span>
+        <span className="mt-0.5 block text-[15px] font-semibold leading-snug">{entry.held ? "Held back" : `No ${drink ? "drink" : "meal"} fits your choices`}</span>
+        <span className="mt-0.5 block text-xs text-ink-mute">{entry.held ? `The planned ${drink ? "drink" : "dish"} has ${inWords(entry.held.foods)}.` : "We left it empty."} <Link href="/profile#avoid" className="font-semibold text-palm-600 hover:underline">Change choices</Link></span>
+      </span>
+      <button onClick={onFill} disabled={filling} className="no-print inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sand px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-palm-100 disabled:opacity-50">
+        {filling ? <Spinner size={12} /> : <RefreshCw size={12} />} {entry.held ? "Replace" : "Try again"}
+      </button>
     </div>
   );
 }

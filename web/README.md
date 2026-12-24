@@ -26,8 +26,18 @@ The first account to sign up becomes the administrator.
 TEST_DATABASE_URL=postgresql://user:password@localhost:5432/test npm test
 ```
 
-The tests run the real sign-in, sign-up and "Ask the chef" code against a Postgres on your own computer, with Google
-replaced by a stand-in. They need Node.js 22.15 or newer, and refuse any database that is not on this computer.
+The tests build hundreds of weekly plans for different households and check that no plan, swap or drink holds a food
+the household never eats. They also run the real sign-in, sign-up and "Ask the chef" code against a Postgres on your own
+computer, with Google replaced by a stand-in. They need Node.js 22.15 or newer, and refuse any database that is not on
+this computer.
+
+## Foods a household never eats
+
+`lib/avoid.ts` holds the one check used everywhere: plans, swaps, drinks, suggestions, the kitchen's starting stock and
+cook alerts. It looks at a dish's name, description, ingredients, soup, swallow, drink and recipe, and knows local names
+(crayfish inside a soup, suya spice for groundnut). When you add a dish, list every ingredient: a dish whose contents
+cannot be checked is never planned for a household that avoids something. The foods are saved in `user_preferences` with
+the category `FOOD`. When nothing fits, a meal is left empty and the app says why.
 
 ## Environment variables
 

@@ -1,12 +1,13 @@
 import "server-only";
 import { insertMany, newId, tx, type Db } from "../db";
 import { hashPassword, passwordProblem, verifyPassword } from "../auth";
-import { DEFAULT_PANTRY_ITEMS } from "../data/seed";
-import { alternativeDrink, findAlternativeMeal, generateWeekPlan, type NewSlot, type PlanInput } from "../engine/recommendation";
+import { avoidFrom, avoidOf, cleanFoods, foundIn, inWords, slotConflicts, type Avoid } from "../avoid";
+import { CUISINES, DEFAULT_PANTRY_ITEMS } from "../data/seed";
+import { alternativeDrink, fillPositions, findAlternativeMeal, generateWeekPlan, type NewSlot, type PlanInput } from "../engine/recommendation";
 import { buildShoppingList, categorizeIngredient, estimateDefaultNigerianPrice, matchVendors, naira } from "../engine/shopping";
 import { seedDemoVendors } from "../seed";
 import { findFood, kitchenQuantity, pantryCategory } from "../foodstuff";
-import { DAY_NAMES, RIDER_VEHICLES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type SessionUser, type ShoppingItem, type Vendor } from "../types";
+import { DAY_NAMES, RIDER_VEHICLES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type Preference, type SessionUser, type ShoppingItem, type Vendor } from "../types";
 import { claimKeyCheck } from "./chef-limit";
 import { askGemini, encryptSecret } from "./gemini";
 import { isDemoTester, loadCatalog, resolveVendor } from "./state";
@@ -182,21 +183,59 @@ async function ownSlot(c: Ctx, p: P): Promise<MealSlot> {
   return slot ?? fail("That meal is no longer on your plan.");
 }
 
-async function swapMeal(c: Ctx, slot: MealSlot): Promise<void> {
+const NOTHING_FITS = "Nothing else on the menu fits your household's choices.";
+
+/**
+ * Replaces meals still to be cooked this week that hold something the household has just said it never eats. Where
+ * nothing else fits, the meal is left empty. Every other meal stays exactly as it is.
+ */
+async function replaceUnsafeMeals(c: Ctx): Promise<{ replaced: number; empty: number }> {
+  const plan = await c.d.one<{ id: string }>("SELECT id FROM weekly_plans WHERE user_id = $1 AND is_active ORDER BY created_at DESC LIMIT 1", [c.user.id]);
+  if (!plan) return { replaced: 0, empty: 0 };
+  const slots = await c.d.q<MealSlot>("SELECT * FROM meal_slots WHERE plan_id = $1", [plan.id]);
+  const input = await planInput(c, await household(c), slots);
+  const avoid = avoidFrom(input.preferences);
+  const unsafe = slots.filter((s) => !s.isCompleted && slotConflicts(avoid, s, input).length);
+  if (!unsafe.length) return { replaced: 0, empty: 0 };
+  const fresh = fillPositions(input, unsafe.map((s) => ({ day: s.dayOfWeek, period: s.mealPeriod })));
+  await c.d.run("DELETE FROM meal_slots WHERE plan_id = $1 AND id = ANY($2::text[])", [plan.id, unsafe.map((s) => s.id)]);
+  await insertMany(c.d, "meal_slots", SLOT_COLS, fresh.map((s) => slotRow(plan.id, s)));
+  await rebuildShopping(c, plan.id, input);
+  return { replaced: fresh.length, empty: unsafe.length - fresh.length };
+}
+
+async function saveAvoidedFoods(c: Ctx, foods: string[]): Promise<void> {
+  await c.d.run("DELETE FROM user_preferences WHERE user_id = $1 AND category = 'FOOD'", [c.user.id]);
+  await insertMany(c.d, "user_preferences", ["id", "user_id", "category", "item_name", "level"], foods.map((n) => [newId(), c.user.id, "FOOD", n, "NEVER"]));
+}
+const names = (p: P, k: string, max = 40): string[] => (Array.isArray(p[k]) ? (p[k] as unknown[]).filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, max) : []);
+/** The common staples, without anything the household never eats. */
+const staplesFor = (avoid: Avoid) => (DEFAULT_PANTRY_ITEMS as { name: string; category: string; quantity?: string }[]).filter((i) => !foundIn(avoid, i.name).length);
+
+/** Puts another dish or drink in a slot. When nothing fits, the slot is emptied if its dish must go, or kept as it was. */
+async function swapMeal(c: Ctx, slot: MealSlot, mustGo = false): Promise<{ empty: boolean }> {
   const h = await household(c);
   const siblings = await c.d.q<MealSlot>("SELECT * FROM meal_slots WHERE plan_id = $1", [slot.planId]);
   const input = await planInput(c, h, siblings);
+  const emptySlot = async () => {
+    if (!mustGo && !slotConflicts(avoidFrom(input.preferences), slot, input).length) fail(`${NOTHING_FITS} You can relax them in your profile.`);
+    await c.d.run("DELETE FROM meal_slots WHERE id = $1", [slot.id]);
+    await rebuildShopping(c, slot.planId, input);
+    return { empty: true };
+  };
   if (slot.mealPeriod === "DRINK") {
     const drink = alternativeDrink(slot.drinkName ?? slot.mealName, input.drinks, input);
+    if (!drink) return emptySlot();
     await c.d.run("UPDATE meal_slots SET meal_name = $2, drink_name = $2, is_completed = false WHERE id = $1", [slot.id, drink]);
   } else {
     const taken = siblings.filter((s) => s.id !== slot.id).map((s) => s.mealName);
     const alt = findAlternativeMeal(slot.mealName, slot.mealPeriod, input, taken) ?? findAlternativeMeal(slot.mealName, slot.mealPeriod, input);
-    if (!alt) fail("No alternative meal is available. Try relaxing your exclusions.");
+    if (!alt) return emptySlot();
     await c.d.run("UPDATE meal_slots SET meal_name=$2, protein_name=$3, soup_name=$4, swallow_name=$5, is_completed=false WHERE id=$1",
-      [slot.id, alt!.meal.name, alt!.selectedProtein, alt!.selectedSoup, alt!.selectedSwallow]);
+      [slot.id, alt.meal.name, alt.selectedProtein, alt.selectedSoup, alt.selectedSwallow]);
   }
   await rebuildShopping(c, slot.planId, input);
+  return { empty: false };
 }
 
 // ---------- vendor / order helpers ----------
@@ -259,11 +298,19 @@ const HOUSEHOLD_FIELDS = (p: P) => ({
   phone: optStr(p, "phone", 30),
 });
 
+/** A new household has to choose: one cuisine, or at least two for a mixed home. */
+function checkCuisine(primary: string, secondary: string): void {
+  const heritage = CUISINES.filter((x) => x !== "Mixed Nigerian" && x !== "Popular across Nigeria");
+  if (primary !== "Mixed Nigerian" && !heritage.includes(primary)) fail("Choose the cuisine your household eats.");
+  if (primary === "Mixed Nigerian" && new Set(secondary.split(",").map((s) => s.trim()).filter((s) => heritage.includes(s))).size < 2) fail("Choose at least two cuisines.");
+}
+
 // ---------- handlers ----------
 export const handlers: Record<string, Handler> = {
   // Household & onboarding
   async completeOnboarding(c, p) {
-    const f = HOUSEHOLD_FIELDS(p);
+    const f = HOUSEHOLD_FIELDS({ ...p, secondaryCuisine: optStr(p, "secondaryCuisine", 200) || "Popular across Nigeria" });
+    checkCuisine(f.primaryCuisine, f.secondaryCuisine);
     const existing = await c.d.one<{ id: string }>("SELECT id FROM households WHERE user_id = $1", [c.user.id]);
     if (existing) {
       await c.d.run("UPDATE households SET name=$2, adult_count=$3, children_count=$4, primary_cuisine=$5, secondary_cuisine=$6, state=$7, city=$8, phone=$9 WHERE user_id=$1",
@@ -272,16 +319,14 @@ export const handlers: Record<string, Handler> = {
       await c.d.run("INSERT INTO households (id, user_id, name, adult_count, children_count, primary_cuisine, secondary_cuisine, state, city, phone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
         [newId(), c.user.id, f.name, f.adultCount, f.childrenCount, f.primaryCuisine, f.secondaryCuisine, f.state, f.city, f.phone]);
     }
-    const favourites = Array.isArray(p.favourites) ? (p.favourites as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 40) : [];
-    const avoid = Array.isArray(p.avoid) ? (p.avoid as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 40) : [];
-    await insertMany(c.d, "user_preferences", ["id", "user_id", "category", "item_name", "level"], [
-      ...favourites.map((n) => [newId(), c.user.id, "MEAL", n.slice(0, 120), "FAVOURITE"]),
-      ...avoid.map((n) => [newId(), c.user.id, "MEAL", n.slice(0, 120), "NEVER"]),
-    ]);
+    await insertMany(c.d, "user_preferences", ["id", "user_id", "category", "item_name", "level"],
+      names(p, "favourites").map((n) => [newId(), c.user.id, "MEAL", n.trim().slice(0, 120), "FAVOURITE"]));
+    const never = cleanFoods(names(p, "avoid"));
+    if (Array.isArray(p.avoid)) await saveAvoidedFoods(c, never);
     const pantryCount = await c.d.one<{ n: number }>("SELECT count(*)::int AS n FROM pantry_items WHERE user_id = $1", [c.user.id]);
-    if (bool(p, "stockPantry", true) && !pantryCount?.n) {
+    if (bool(p, "stockPantry") && !pantryCount?.n) {
       await insertMany(c.d, "pantry_items", ["id", "user_id", "name", "category", "quantity"],
-        (DEFAULT_PANTRY_ITEMS as { name: string; category: string; quantity?: string }[]).map((i) => [newId(), c.user.id, i.name, i.category, i.quantity ?? "In Stock"]));
+        staplesFor(avoidOf(never)).map((i) => [newId(), c.user.id, i.name, i.category, i.quantity ?? "In Stock"]));
     }
     await c.d.run("UPDATE users SET onboarded = true WHERE id = $1", [c.user.id]);
     await createPlan(c);
@@ -292,6 +337,12 @@ export const handlers: Record<string, Handler> = {
     const n = await c.d.run("UPDATE households SET name=$2, adult_count=$3, children_count=$4, primary_cuisine=$5, secondary_cuisine=$6, state=$7, city=$8, phone=$9 WHERE user_id=$1",
       [c.user.id, f.name, f.adultCount, f.childrenCount, f.primaryCuisine, f.secondaryCuisine, f.state, f.city, f.phone]);
     if (!n) fail("Set up your household profile first.");
+  },
+  /** The foods this household never eats. Meals already planned that hold one are replaced straight away. */
+  async setAvoidedFoods(c, p) {
+    if (!Array.isArray(p.foods)) fail("Choose the foods to leave out.");
+    await saveAvoidedFoods(c, cleanFoods(names(p, "foods")));
+    return replaceUnsafeMeals(c);
   },
   async setPreference(c, p) {
     const category = oneOf(p, "category", ["MEAL", "PROTEIN", "SOUP", "SWALLOW", "DRINK"]);
@@ -304,6 +355,7 @@ export const handlers: Record<string, Handler> = {
     await c.d.run(
       "INSERT INTO user_preferences (id, user_id, category, item_name, level) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id, category, item_name) DO UPDATE SET level = EXCLUDED.level",
       [newId(), c.user.id, category, itemName, level]);
+    if (level === "NEVER") return replaceUnsafeMeals(c);
   },
   async removeExclusion(c, p) {
     await c.d.run("DELETE FROM meal_exclusions WHERE id = $1 AND user_id = $2", [str(p, "id"), c.user.id]);
@@ -332,18 +384,43 @@ export const handlers: Record<string, Handler> = {
   async regenerateWeek(c) { await regenerate(c); },
   async newWeek(c) { await createPlan(c); },
   async regenerateDay(c, p) { await regenerate(c, [int(p, "day", 0, 6)]); },
-  async changeMeal(c, p) { await swapMeal(c, await ownSlot(c, p)); },
+  async changeMeal(c, p) { return swapMeal(c, await ownSlot(c, p)); },
+  /** Tries again to fill a meal that was left empty, or that holds something the household never eats. */
+  async fillSlot(c, p) {
+    const planId = await activePlanId(c);
+    const day = int(p, "day", 0, 6);
+    const period = oneOf(p, "period", ["BREAKFAST", "LUNCH", "DINNER", "DRINK"]);
+    const slots = await c.d.q<MealSlot>("SELECT * FROM meal_slots WHERE plan_id = $1", [planId]);
+    const input = await planInput(c, await household(c), slots);
+    const avoid = avoidFrom(input.preferences);
+    const here = slots.filter((s) => s.dayOfWeek === day && s.mealPeriod === period);
+    if (here.some((s) => s.isCompleted || !slotConflicts(avoid, s, input).length)) return { empty: false };
+    const fresh = fillPositions(input, [{ day, period }]);
+    if (!fresh.length) fail(`${NOTHING_FITS} You can relax them in your profile.`);
+    if (here.length) await c.d.run("DELETE FROM meal_slots WHERE plan_id = $1 AND id = ANY($2::text[])", [planId, here.map((s) => s.id)]);
+    await insertMany(c.d, "meal_slots", SLOT_COLS, fresh.map((s) => slotRow(planId, s)));
+    await rebuildShopping(c, planId, input);
+    return { empty: false };
+  },
   async assignMeal(c, p) {
     const planId = await activePlanId(c);
     const day = int(p, "day", 0, 6);
     const period = oneOf(p, "period", ["BREAKFAST", "LUNCH", "DINNER"]);
     const mealName = str(p, "mealName", 160);
-    await c.d.run("DELETE FROM meal_slots WHERE plan_id=$1 AND day_of_week=$2 AND meal_period=$3", [planId, day, period]);
-    await insertMany(c.d, "meal_slots", SLOT_COLS, [slotRow(planId, {
+    const drink = optStr(p, "drinkName", 120);
+    const wanted: NewSlot = {
       dayOfWeek: day, mealPeriod: period, mealName, proteinName: optStr(p, "proteinName", 120) || null, soupName: optStr(p, "soupName", 120) || null,
       swallowName: optStr(p, "swallowName", 120) || null, drinkName: null, isLocked: true, isCompleted: false,
-    })]);
-    const drink = optStr(p, "drinkName", 120);
+    };
+    const [preferences, cat] = await Promise.all([
+      c.d.q<Preference>("SELECT id, category, item_name, level FROM user_preferences WHERE user_id = $1", [c.user.id]), loadCatalog(c.d)]);
+    const avoid = avoidFrom(preferences);
+    for (const [name, s] of [[mealName, wanted], ...(drink ? [[drink, { ...wanted, mealPeriod: "DRINK", mealName: drink, drinkName: drink }]] : [])] as [string, NewSlot][]) {
+      const why = slotConflicts(avoid, s, cat);
+      if (why.length) fail(`${name} was not added. It has ${inWords(why)}, and your household's choices leave that out.`);
+    }
+    await c.d.run("DELETE FROM meal_slots WHERE plan_id=$1 AND day_of_week=$2 AND meal_period=$3", [planId, day, period]);
+    await insertMany(c.d, "meal_slots", SLOT_COLS, [slotRow(planId, wanted)]);
     if (drink) await c.d.run("UPDATE meal_slots SET meal_name=$3, drink_name=$3 WHERE plan_id=$1 AND day_of_week=$2 AND meal_period='DRINK'", [planId, day, drink]);
     await rebuildShopping(c, planId);
   },
@@ -354,12 +431,12 @@ export const handlers: Record<string, Handler> = {
   async markUnavailable(c, p) {
     const s = await ownSlot(c, p);
     await c.d.run("INSERT INTO meal_exclusions (id, user_id, item_name, reason, is_temporary_unavailable) VALUES ($1,$2,$3,$4,true)", [newId(), c.user.id, s.mealName, "Marked unavailable by user"]);
-    await swapMeal(c, s);
+    return swapMeal(c, s, true);
   },
   async excludeForever(c, p) {
     const s = await ownSlot(c, p);
     await c.d.run("INSERT INTO meal_exclusions (id, user_id, item_name, reason, is_temporary_unavailable) VALUES ($1,$2,$3,$4,false)", [newId(), c.user.id, s.mealName, "Excluded by user (Don't suggest again)"]);
-    await swapMeal(c, s);
+    return swapMeal(c, s, true);
   },
   async toggleCompleted(c, p) {
     const s = await ownSlot(c, p);
@@ -454,9 +531,10 @@ export const handlers: Record<string, Handler> = {
       names.filter((n) => !have.has(n.trim().toLowerCase())).map((n) => [newId(), c.user.id, n.trim().slice(0, 120), category, "In Stock"]));
   },
   async resetPantry(c) {
+    const preferences = await c.d.q<Preference>("SELECT id, category, item_name, level FROM user_preferences WHERE user_id = $1", [c.user.id]);
     await c.d.run("DELETE FROM pantry_items WHERE user_id = $1", [c.user.id]);
     await insertMany(c.d, "pantry_items", ["id", "user_id", "name", "category", "quantity"],
-      (DEFAULT_PANTRY_ITEMS as { name: string; category: string; quantity?: string }[]).map((i) => [newId(), c.user.id, i.name, i.category, i.quantity ?? "In Stock"]));
+      staplesFor(avoidFrom(preferences)).map((i) => [newId(), c.user.id, i.name, i.category, i.quantity ?? "In Stock"]));
   },
   async clearPantry(c) { await c.d.run("DELETE FROM pantry_items WHERE user_id = $1", [c.user.id]); },
 

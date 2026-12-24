@@ -8,6 +8,7 @@ import { useApp } from "@/components/store";
 import { MealThumb } from "@/components/meal-card";
 import { cx, Empty, Field, Modal, Spinner } from "@/components/ui";
 import { FOODSTUFF_SUGGESTIONS } from "@/lib/data/seed";
+import { avoidFrom, mealConflicts } from "@/lib/avoid";
 import { analyzePantryMatch } from "@/lib/engine/recommendation";
 import { findFood, pantryCategory, type ParsedItem } from "@/lib/foodstuff";
 import type { PantryItem } from "@/lib/types";
@@ -34,12 +35,13 @@ export default function PantryPage() {
 
   const matches = useMemo(() => {
     if (!available.length) return [];
-    return catalog.meals.filter((m) => m.isActive)
+    const avoid = avoidFrom(state.preferences);
+    return catalog.meals.filter((m) => m.isActive && !mealConflicts(avoid, m, catalog).length)
       .map((m) => ({ meal: m, match: analyzePantryMatch(m.name, m.category, m.ingredients, state.pantry) }))
       .filter((x) => x.match.matchPercentage >= 50)
       .sort((a, b) => b.match.matchPercentage - a.match.matchPercentage).slice(0, 8);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalog.meals, state.pantry]);
+  }, [catalog, state.pantry, state.preferences]);
 
   const inKitchen = (name: string) => findFood(name, state.pantry, (x) => x.name);
   const onList = (name: string) => state.shopping.find((x) => !x.isPurchased && findFood(name, [x], (y) => y.itemName));

@@ -3,6 +3,7 @@ import { BookOpen, ChefHat, Clock, Search, X } from "lucide-react";
 import { FOOD_SEARCH_EVENT as OPEN_EVENT } from "./food-search-open";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PROTEIN_PREP_STYLES, SOUPS_AND_STEWS } from "@/lib/data/kitchen-catalog";
+import { avoidFrom, foundIn, mealConflicts, namedConflicts, UNKNOWN } from "@/lib/avoid";
 import { hasWrittenRecipe } from "@/lib/engine/harmonizer";
 import { MealThumb, todayIndex } from "./meal-card";
 import { MealDetail, type MealRef } from "./meal-detail";
@@ -94,6 +95,14 @@ export function FoodSearch() {
     return [...new Set(state.slots.filter((s) => s.dayOfWeek === day).flatMap((s) => [s.mealName, s.soupName]).filter((x): x is string => !!x))];
   }, [state.slots]);
 
+  // Suggestions leave out what the household never eats. A food someone types is still found, with a note.
+  const avoid = avoidFrom(state.preferences);
+  const popular = POPULAR.filter((x) => !namedConflicts(avoid, x, catalog).filter((f) => f !== UNKNOWN).length);
+  const has = (f: Food) => {
+    const m = catalog.meals.find((x) => x.name === f.name);
+    return (m ? mealConflicts(avoid, m, catalog) : [...namedConflicts(avoid, f.name, catalog), ...foundIn(avoid, f.ingredients)]).some((x) => x !== UNKNOWN);
+  };
+
   const choose = (name: string, f?: Food) => {
     const clean = name.trim().slice(0, 80);
     if (!clean) return;
@@ -136,7 +145,7 @@ export function FoodSearch() {
             <div className="space-y-4">
               {chips("Recent searches", recent, <Clock size={12} />)}
               {chips("On today's menu", today)}
-              {chips("Popular", POPULAR)}
+              {chips("Popular", popular)}
             </div>
           ) : (
             <ul id="food-results" role="listbox" aria-label="Foods" className="-mx-2 max-h-[50dvh] space-y-0.5 overflow-y-auto">
@@ -153,7 +162,8 @@ export function FoodSearch() {
                       <>
                         <MealThumb name={row.name} drink={row.drink} className="h-11 w-11 shrink-0 rounded-xl" />
                         <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{row.name}</span><span className="block truncate text-xs text-ink-mute">{row.kind}</span></span>
-                        {row.written && <span className="badge shrink-0 bg-lime-100 text-palm-800"><BookOpen size={11} /> Recipe</span>}
+                        {has(row) && <span className="badge shrink-0 bg-danger-soft text-danger">You don&apos;t eat this</span>}
+                        {row.written && !has(row) && <span className="badge shrink-0 bg-lime-100 text-palm-800"><BookOpen size={11} /> Recipe</span>}
                       </>
                     )}
                   </button>

@@ -218,3 +218,24 @@ test("no key appears in any reply or log", () => {
   assert.ok(seen.length > 50);
   assert.doesNotMatch([...seen, ...logs].join("\n"), /must-stay-secret|google-refuses|control-characters/);
 });
+
+test("foods the household never eats: Google is told, and neither its answer nor the built-in advice may suggest them", async () => {
+  const id = await signIn();
+  await q("INSERT INTO user_preferences (id, user_id, category, item_name, level) VALUES ($1, $2, 'FOOD', 'Crayfish', 'NEVER')", [randomUUID(), id]);
+  await q("INSERT INTO pantry_items (id, user_id, name, category, quantity, is_available) VALUES ($1, $2, 'Beans', 'Legumes', '1 cup', true)", [randomUUID(), id]);
+
+  googleSays = "Cook the beans and stir in blended crayfish.";
+  const ideas = await ask({ kind: "PANTRY" });
+  assert.match(google[0].prompt, /never eats these foods.*crayfish/i);
+  assert.equal(ideas.json.live, false);
+  assert.doesNotMatch(ideas.json.text, /crayfish/i);
+
+  const recipe = await ask(jollof);
+  assert.match(recipe.json.text, /^Take care: this mentions crayfish/i);
+
+  process.env.CHEF_PER_MINUTE = "2";
+  const over = await ask({ ...jollof, kind: "TIPS" });
+  assert.equal(google.length, 2);
+  assert.match(over.json.notice, /questions a minute/);
+  assert.doesNotMatch(over.json.text, /crayfish/i);
+});

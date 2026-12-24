@@ -2,13 +2,14 @@
 import { ArrowRight, ArrowUpRight, Bell, BellRing, Check, ChefHat, MapPin, Plus, RefreshCw, Truck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { MealPhotoCard, MealThumb, PERIOD_ORDER, todayIndex } from "@/components/meal-card";
+import { dayEntries, EmptyMealRow, MealPhotoCard, MealThumb, PERIOD_ORDER, todayIndex } from "@/components/meal-card";
 import { CookAlertsOffer } from "@/components/cook-alerts";
 import { FoodSearchBar } from "@/components/food-search-open";
 import { InstallGuide } from "@/components/install-guide";
 import { MealDetail, type MealRef } from "@/components/meal-detail";
 import { useApp } from "@/components/store";
 import { cx, Empty, PERIOD_STYLE, Spinner } from "@/components/ui";
+import { avoidFrom, mealConflicts } from "@/lib/avoid";
 import { analyzePantryMatch } from "@/lib/engine/recommendation";
 import { naira } from "@/lib/engine/shopping";
 import { DAY_NAMES } from "@/lib/types";
@@ -41,7 +42,7 @@ function Bar({ label, value, total }: { label: string; value: number; total: num
 }
 
 export default function HomePage() {
-  const { state, catalog, act, busy } = useApp();
+  const { state, held, catalog, act, busy } = useApp();
   const [open, setOpen] = useState<MealRef | null>(null);
   // Dates depend on the visitor's clock, so they are filled in after the page loads in the browser.
   const [now, setNow] = useState<Date | null>(null);
@@ -53,6 +54,7 @@ export default function HomePage() {
   const tomorrow = state.slots.filter((s) => s.dayOfWeek === (day + 1) % 7 && s.mealPeriod !== "DRINK").sort(byPeriod);
   const meals = state.slots.filter((s) => s.mealPeriod !== "DRINK");
   const cooked = (period?: string) => meals.filter((s) => s.isCompleted && (!period || s.mealPeriod === period)).length;
+  const gaps = state.plan ? dayEntries(state.slots, held, day).filter((e) => !e.slot) : [];
   const upNext = today.find((s) => !s.isCompleted && s.mealPeriod !== "DRINK");
   const toBuy = state.shopping.filter((i) => !i.isPurchased);
   const bought = state.shopping.length - toBuy.length;
@@ -62,11 +64,12 @@ export default function HomePage() {
 
   const cookNow = useMemo(() => {
     if (!state.pantry.some((p) => p.isAvailable)) return [];
-    return catalog.meals.filter((m) => m.isActive)
+    const avoid = avoidFrom(state.preferences);
+    return catalog.meals.filter((m) => m.isActive && !mealConflicts(avoid, m, catalog).length)
       .map((m) => ({ meal: m, match: analyzePantryMatch(m.name, m.category, m.ingredients, state.pantry) }))
       .filter((x) => x.match.canCookNow && x.match.matchPercentage >= 50)
       .sort((a, b) => b.match.matchPercentage - a.match.matchPercentage);
-  }, [catalog.meals, state.pantry]);
+  }, [catalog, state.pantry, state.preferences]);
 
   const hour = now?.getHours() ?? 12;
   const greeting = !now ? "Welcome" : hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
@@ -154,7 +157,7 @@ export default function HomePage() {
         <div className="mb-3 flex items-center justify-between">
           <div><h2 className="text-lg font-bold">Today&apos;s plan</h2><p className="text-xs text-ink-mute">{now ? DAY_NAMES[day] : ""}{state.plan ? ` · ${state.plan.title}` : ""}</p></div>
           <div className="flex items-center gap-1">
-            <button onClick={() => act("regenerateDay", { day }, { success: "Today's menu refreshed." })} disabled={!!busy || !today.length} className="btn-ghost btn-sm">{busy === "regenerateDay" ? <Spinner size={13} /> : <RefreshCw size={14} />} Refresh</button>
+            <button onClick={() => act("regenerateDay", { day }, { success: "Today's menu refreshed." })} disabled={!!busy || !state.plan} className="btn-ghost btn-sm">{busy === "regenerateDay" ? <Spinner size={13} /> : <RefreshCw size={14} />} Refresh</button>
             <Link href="/plan" className="btn-ghost btn-sm text-palm-700">Calendar <ArrowRight size={14} /></Link>
           </div>
         </div>
@@ -162,9 +165,10 @@ export default function HomePage() {
           <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-4 sm:overflow-visible sm:px-0">
             {today.map((s) => <MealPhotoCard key={s.id} slot={s} upNext={upNext?.id === s.id} onOpen={(slot) => setOpen({ mealName: slot.mealName, slot })} />)}
           </div>
-        ) : (
+        ) : !state.plan && (
           <Empty title="No plan for today yet" body="Create a weekly timetable to see what's cooking." action={<button onClick={() => act("newWeek", {}, { success: "Your weekly timetable is ready." })} disabled={!!busy} className="btn-primary">{busy === "newWeek" && <Spinner />} Create weekly plan</button>} />
         )}
+        {gaps.length > 0 && <div className={cx("grid gap-2.5 sm:grid-cols-2", today.length > 0 && "mt-4")}>{gaps.map((e) => <EmptyMealRow key={e.period} entry={e} filling={busy === "fillSlot"} onFill={() => act("fillSlot", { day, period: e.period }, { success: "Meal found." })} />)}</div>}
       </section>
 
       <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
