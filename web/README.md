@@ -26,8 +26,8 @@ The first account to sign up becomes the administrator.
 TEST_DATABASE_URL=postgresql://user:password@localhost:5432/test npm test
 ```
 
-The tests call the real "Ask the chef" route against a Postgres on your own computer, with Google replaced by a stand-in.
-They need Node.js 22.15 or newer, and refuse any database that is not on this computer.
+The tests run the real sign-in, sign-up and "Ask the chef" code against a Postgres on your own computer, with Google
+replaced by a stand-in. They need Node.js 22.15 or newer, and refuse any database that is not on this computer.
 
 ## Environment variables
 

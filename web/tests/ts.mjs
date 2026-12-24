@@ -9,7 +9,8 @@ const js = (code) => ({ url: `data:text/javascript,${encodeURIComponent(code)}`,
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "server-only") return js("export {}");
-    if (specifier === "next/headers") return js("export const cookies = async () => ({ get: (n) => globalThis.testCookies?.[n] ? { value: globalThis.testCookies[n] } : undefined })");
+    if (specifier === "next/headers") return js("export const cookies = async () => ({ get: (n) => globalThis.testCookies?.[n] ? { value: globalThis.testCookies[n] } : undefined, set: (n, v) => { globalThis.testCookies = { ...globalThis.testCookies, [n]: v }; } })");
+    if (specifier === "next/navigation") return js("export const redirect = (to) => { throw new Error('REDIRECT ' + to); }");
     if (specifier === "next/server") return next("next/server.js", context);
     const s = specifier.startsWith("@/") ? new URL(specifier.slice(2), root).href : specifier;
     if (/^(\.|file:)/.test(s) && !/\.[a-z]+$/.test(s)) {
