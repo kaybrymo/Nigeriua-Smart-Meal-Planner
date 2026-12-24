@@ -6,7 +6,8 @@ import { alignAccompaniments, GENERAL_METHOD, getPreparationGuide } from "@/lib/
 import { analyzePantryMatch } from "@/lib/engine/recommendation";
 import { effectiveServings, scaleRecipe } from "@/lib/engine/scaler";
 import type { MealSlot } from "@/lib/types";
-import { embed, thumb, videosForDish, youtubeSearch } from "@/lib/videos";
+import { chefDish } from "@/lib/chef";
+import { coverName, embed, videosForDish, youtubeSearch } from "@/lib/videos";
 import { GeminiKeyDialog } from "./gemini-key";
 import { foodPhoto } from "@/lib/food-photos";
 import { MealThumb } from "./meal-card";
@@ -20,6 +21,7 @@ export function useAi() {
   const [text, setText] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const [ownKeyFailed, setOwnKeyFailed] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const { toast } = useApp();
   async function ask(body: Record<string, unknown>) {
@@ -28,22 +30,29 @@ export function useAi() {
       const res = await fetch("/api/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const json = await res.json();
       if (!json.ok) { toast(json.error || "The chef is unavailable right now.", "error"); return; }
-      setText(json.text); setLive(!!json.live); setOwnKeyFailed(!!json.ownKeyFailed);
+      setText(json.text); setLive(!!json.live); setOwnKeyFailed(!!json.ownKeyFailed); setNotice(json.notice ?? null);
     } catch { toast("You appear to be offline.", "error"); } finally { setLoading(false); }
   }
-  return { text, live, ownKeyFailed, loading, ask, clear: () => setText(null) };
+  return { text, live, ownKeyFailed, notice, loading, ask, clear: () => setText(null) };
 }
 
-export function AiAnswer({ text, live, ownKeyFailed = false }: { text: string; live: boolean; ownKeyFailed?: boolean }) {
+/** Shown beside every chef button while a Gemini key is in use. Without one, nothing is sent. */
+export function ChefNotice({ children }: { children?: React.ReactNode }) {
+  const { ownKey, sharedKey } = useApp().state.ai;
+  return ownKey || sharedKey ? <p className="mt-2 text-xs text-ink-mute">Your question is sent to Google Gemini.{children}</p> : null;
+}
+
+export function AiAnswer({ text, live, ownKeyFailed = false, notice = null }: { text: string; live: boolean; ownKeyFailed?: boolean; notice?: string | null }) {
   const { state } = useApp();
   const [open, setOpen] = useState(false);
   const { ownKey, sharedKey } = state.ai;
   return (
     <div className="rounded-2xl border border-palm-200 bg-palm-50 p-4">
       <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-palm-700"><Sparkles size={13} /> {live ? "Gemini chef" : "Kitchen guide"}</p>
+      {notice && <p role="status" className="mb-3 rounded-xl bg-suya-50 px-3 py-2 text-sm text-ink">{notice}</p>}
       <div className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{text.replace(/\*\*/g, "")}</div>
       {live && ownKeyFailed && <p className="mt-3 text-xs text-suya-700">Your own Gemini key did not work this time, so the shared one answered. <button onClick={() => setOpen(true)} className="font-semibold underline">Replace my key</button></p>}
-      {!live && (
+      {!live && !notice && (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-palm-200 pt-3 text-xs text-ink-soft">
           <span>
             {ownKey ? "This is built-in guidance: your Gemini key did not answer. It may have reached its daily limit or been revoked."
@@ -70,6 +79,7 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
   const slot = meal?.slot ? state.slots.find((s) => s.id === meal.slot!.id) ?? meal.slot : undefined;
   const name = slot?.mealName ?? meal?.mealName ?? "";
   const cat = catalog.meals.find((m) => m.name === name);
+  const canAsk = useMemo(() => !!chefDish(name, catalog), [name, catalog]);
   const drink = catalog.drinks.find((d) => d.name === name);
   const ingredients = meal?.ingredients ?? cat?.ingredients ?? drink?.ingredients ?? "";
   const h = state.household;
@@ -159,11 +169,12 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
             {guide.category === GENERAL_METHOD && (
               <div className="rounded-2xl border border-suya-100 bg-suya-50 p-4 text-sm">
                 <p className="font-semibold">We don&apos;t have a written recipe for {name} yet</p>
-                <p className="mt-1 text-ink-soft">Below is a general Nigerian cooking method. For exact steps, ask the AI chef or watch a cook make it.</p>
+                <p className="mt-1 text-ink-soft">Below is a general Nigerian cooking method. For exact steps, {canAsk ? "ask the AI chef or watch a cook make it" : "watch a cook make it"}.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <button onClick={() => { setTab("Ask the chef"); ai.ask({ kind: "RECIPE", meal: name }); }} disabled={ai.loading} className="btn-primary btn-sm"><Sparkles size={13} /> Ask the chef for the recipe</button>
+                  {canAsk && <button onClick={() => { setTab("Ask the chef"); ai.ask({ kind: "RECIPE", meal: name }); }} disabled={ai.loading} className="btn-primary btn-sm"><Sparkles size={13} /> Ask the chef for the recipe</button>}
                   <button onClick={() => setTab("Video")} className="btn-outline btn-sm"><Play size={13} /> Watch a video</button>
                 </div>
+                {canAsk && <ChefNotice />}
               </div>
             )}
             <div className="grid gap-6 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -192,14 +203,21 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
           </div>
         )}
 
-        {tab === "Ask the chef" && (
+        {tab === "Ask the chef" && !canAsk && (
+          <div className="rounded-2xl bg-ivory p-4 text-sm">
+            <p className="text-ink-soft">The chef only answers questions about dishes in our food list, and {name} is not there yet. Try searching for the dish under another name, or watch a cook make it.</p>
+            <button onClick={() => setTab("Video")} className="btn-outline btn-sm mt-3"><Play size={13} /> Watch a video</button>
+          </div>
+        )}
+        {tab === "Ask the chef" && canAsk && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
               {[["RECIPE", "Full recipe"], ["SUBSTITUTION", "Substitutions"], ["TIPS", "Chef tips"]].map(([kind, label]) => (
                 <button key={kind} onClick={() => ai.ask({ kind, meal: name })} disabled={ai.loading} className="btn-outline btn-sm"><Sparkles size={13} /> {label}</button>
               ))}
             </div>
-            {ai.loading ? <p className="flex items-center gap-2 text-sm text-ink-mute"><Spinner /> The chef is thinking…</p> : ai.text ? <AiAnswer text={ai.text} live={ai.live} ownKeyFailed={ai.ownKeyFailed} /> : <div className="rounded-2xl bg-ivory p-4 text-sm">
+            <ChefNotice />
+            {ai.loading ? <p className="flex items-center gap-2 text-sm text-ink-mute"><Spinner /> The chef is thinking…</p> : ai.text ? <AiAnswer text={ai.text} live={ai.live} ownKeyFailed={ai.ownKeyFailed} notice={ai.notice} /> : <div className="rounded-2xl bg-ivory p-4 text-sm">
               <p className="text-ink-soft">Ask for a full step-by-step recipe, healthy substitutions or tips for {name}.</p>
               <button onClick={() => ai.ask({ kind: "RECIPE", meal: name })} className="btn-primary btn-sm mt-3"><Sparkles size={13} /> How do I cook {name}?</button>
             </div>}
@@ -215,8 +233,7 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
                     <iframe src={`${embed(video)}&autoplay=1`} title={video.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="absolute inset-0 h-full w-full" />
                   ) : (
                     <button onClick={() => setPlaying(video.id)} className="group absolute inset-0" aria-label={`Play ${video.title}`}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={thumb(video)} alt="" className="h-full w-full object-cover opacity-80 transition group-hover:opacity-100" />
+                      <MealThumb name={coverName(video)} className="h-full w-full opacity-80 transition group-hover:opacity-100" />
                       <span className="absolute inset-0 grid place-items-center"><span className="grid h-16 w-16 place-items-center rounded-full bg-surface/95 text-palm-700 shadow-pop transition group-hover:scale-105"><Play size={26} fill="currentColor" /></span></span>
                     </button>
                   )}

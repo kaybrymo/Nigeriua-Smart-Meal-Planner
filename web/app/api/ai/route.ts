@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { avoidedFoods, avoidFrom, foundIn, inWords, type Avoid } from "@/lib/avoid";
 import { db } from "@/lib/db";
 import type { Preference } from "@/lib/types";
+import { chefDish, DISH_KINDS, type DishKind } from "@/lib/chef";
+import { CUISINES } from "@/lib/data/seed";
+import { chefLimits, claimQuestion, claimShared } from "@/lib/server/chef-limit";
 import { askGemini, decryptSecret, GEMINI_MODEL as MODEL } from "@/lib/server/gemini";
 import { requireUser, sameOrigin } from "@/lib/server/session";
+import { loadCatalog } from "@/lib/server/state";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
 
 /** Takes out lines that name a food the household never eats, and numbers the rest again. */
 function withoutAvoided(text: string, avoid: Avoid): string {
@@ -36,37 +39,69 @@ function offlinePantry(items: string[], heritage: string, avoid: Avoid): string 
   return `Ideas from your kitchen (${heritage} heritage):\n\n${safe.slice(0, 3).map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\nChef's tip: sauté onions, crayfish and iru gently first. That base carries the aroma of most Nigerian dishes.`;
 }
 
-type Answer = { text: string | null; source: "own" | "shared" | "builtin"; ownKeyFailed: boolean };
+const BRIEF = " Use at most 400 words.";
+const refuse = (error: string, status: number) => NextResponse.json({ ok: false, error }, { status });
 
-/** The user's own key is tried first so the shared allowance is spared; the shared key is the fallback. */
+type Answer = { text: string | null; source: "own" | "shared" | "builtin"; ownKeyFailed: boolean; notice: string | null };
+
+/**
+ * The user's own key is tried first so the shared allowance is spared; the shared key is the fallback.
+ * Every question is counted before Google is called. Over a limit, Google is not called and `notice` says why.
+ */
 async function answer(userId: string, prompt: string): Promise<Answer> {
   const d = await db();
   const row = await d.one<{ geminiKeyEnc: string | null }>("SELECT gemini_key_enc FROM users WHERE id = $1", [userId]);
   const own = row?.geminiKeyEnc ? decryptSecret(row.geminiKeyEnc) : null;
-  let ownKeyFailed = false;
+  const shared = process.env.GEMINI_API_KEY;
+  const builtin = (notice: string | null, ownKeyFailed = false): Answer => ({ text: null, source: "builtin", ownKeyFailed, notice });
+  if (!own && !shared) return builtin(null);
+
+  const { perMinute, perDay } = chefLimits();
+  const question = await claimQuestion(userId);
+  if (question === "minute") return builtin(`The chef can take ${perMinute} questions a minute. Here is our own advice for now. Please ask again in a minute.`);
+  if (question === "day") return builtin(`You have used your ${perDay} chef questions for the last 24 hours. Here is our own advice for now. Please ask again later.`);
+
   if (own) {
     const text = await askGemini(prompt, own);
-    if (text) return { text, source: "own", ownKeyFailed };
-    ownKeyFailed = true;
+    if (text) return { text, source: "own", ownKeyFailed: false, notice: null };
   }
-  const shared = process.env.GEMINI_API_KEY;
   if (shared) {
+    if ((await claimShared()) !== "ok") return builtin("The chef has answered as many questions as it can today. Here is our own advice for now. Please ask again later.", !!own);
     const text = await askGemini(prompt, shared);
-    if (text) return { text, source: "shared", ownKeyFailed };
+    if (text) return { text, source: "shared", ownKeyFailed: !!own, notice: null };
   }
-  return { text: null, source: "builtin", ownKeyFailed };
+  return builtin(null, !!own);
 }
 
+/** The user's own saved kitchen and cuisine, never text sent with the request. */
+async function kitchen(userId: string): Promise<{ items: string[]; heritage: string }> {
+  const d = await db();
+  const [rows, home] = await Promise.all([
+    d.q<{ name: string }>("SELECT name FROM pantry_items WHERE user_id = $1 AND is_available ORDER BY category, name LIMIT 80", [userId]),
+    d.one<{ primaryCuisine: string; secondaryCuisine: string }>("SELECT primary_cuisine, secondary_cuisine FROM households WHERE user_id = $1", [userId]),
+  ]);
+  const heritage = home?.primaryCuisine === "Mixed Nigerian" ? home.secondaryCuisine : home?.primaryCuisine;
+  const known = (heritage ?? "").split(",").map((x) => x.trim()).filter((x) => CUISINES.includes(x));
+  return {
+    items: rows.map((r) => r.name.replace(/[^\p{L}\p{M}\p{N} ()/&,'-]+/gu, " ").trim().slice(0, 40)).filter(Boolean),
+    heritage: known.join(", ") || "Nigerian",
+  };
+}
+
+const reply = (a: Answer, builtIn: () => string) =>
+  NextResponse.json({ ok: true, text: a.text ?? builtIn(), live: !!a.text, source: a.source, ownKeyFailed: a.ownKeyFailed, notice: a.notice });
+
 export async function POST(req: Request) {
-  if (!sameOrigin(req)) return NextResponse.json({ ok: false, error: "Request blocked." }, { status: 403 });
+  if (!sameOrigin(req)) return refuse("Request blocked.", 403);
   const user = await requireUser();
   if (user instanceof NextResponse) return user;
-  const body = await req.json().catch(() => ({}));
-  const kind = typeof body.kind === "string" ? body.kind : "RECIPE";
+  const body = (await req.json().catch(() => null)) ?? {};
+  const kind: unknown = body.kind;
 
   if (kind === "STATUS") {
-    if (user.role !== "admin") return NextResponse.json({ ok: false, error: "Administrator access is required." }, { status: 403 });
+    if (user.role !== "admin") return refuse("Administrator access is required.", 403);
     if (!process.env.GEMINI_API_KEY) return NextResponse.json({ ok: true, configured: false, connected: false, model: MODEL });
+    if ((await claimQuestion(user.id)) !== "ok" || (await claimShared()) !== "ok") return refuse("The chef has reached its question limit, so the test was not sent. Please try again later.", 429);
     const started = Date.now();
     const text = await askGemini("Say: Nigerian Smart Meal Planner Gemini Connection Successful", process.env.GEMINI_API_KEY);
     return NextResponse.json({ ok: true, configured: true, connected: !!text, latencyMs: Date.now() - started, model: MODEL });
@@ -77,25 +112,26 @@ export async function POST(req: Request) {
   const rule = never.length ? `\nThis household never eats these foods, and some may be allergies: ${never.join(", ")}. Never suggest or include them, or anything made from them.` : "";
 
   if (kind === "PANTRY") {
-    const items = Array.isArray(body.items) ? body.items.filter((x: unknown): x is string => typeof x === "string").slice(0, 80).map((s: string) => s.slice(0, 80)) : [];
-    const heritage = typeof body.heritage === "string" ? body.heritage.slice(0, 120) : "Nigerian";
-    if (!items.length) return NextResponse.json({ ok: false, error: "Add some foodstuff to your kitchen first." }, { status: 400 });
-    const prompt = `You are an acclaimed Nigerian Master Chef and Culinary Consultant.\nThe user has the following foodstuff and ingredients at home right now:\n${items.join(", ")}\nHousehold Heritage / Preference: ${heritage} Nigerian Cuisine.\nPlease suggest 2 to 3 delicious, authentic Nigerian meal combinations they can prepare right now using strictly (or mostly) what they have.\nFor each meal:\n1. Meal Name & Dish Type (e.g. Breakfast, Quick Lunch, or Sunday Dinner)\n2. Ingredients utilized from their kitchen\n3. Any optional small garnish or addition\n4. Quick, clear preparation steps (3-4 bullet points)\n5. A chef's local tip for authentic aroma and flavor.\nKeep the tone warm, welcoming (like a passionate Nigerian culinary elder or chef), practical, and concise.`;
+    const { items, heritage } = await kitchen(user.id);
+    if (!items.length) return refuse("Add some foodstuff to your kitchen first.", 400);
+    const prompt = `You are an acclaimed Nigerian Master Chef and Culinary Consultant.\nThe user has the following foodstuff and ingredients at home right now:\n${items.join(", ")}\nHousehold Heritage / Preference: ${heritage} Nigerian Cuisine.\nPlease suggest 2 to 3 delicious, authentic Nigerian meal combinations they can prepare right now using strictly (or mostly) what they have.\nFor each meal:\n1. Meal Name & Dish Type (e.g. Breakfast, Quick Lunch, or Sunday Dinner)\n2. Ingredients utilized from their kitchen\n3. Any optional small garnish or addition\n4. Quick, clear preparation steps (3-4 bullet points)\n5. A chef's local tip for authentic aroma and flavor.\nKeep the tone warm, welcoming (like a passionate Nigerian culinary elder or chef), practical, and concise.${BRIEF}`;
     const a = await answer(user.id, prompt + rule);
     // An idea that still names one of those foods is not shown; the built-in ideas are used instead.
-    const live = !!a.text && !foundIn(avoid, a.text).length;
-    return NextResponse.json({ ok: true, text: live ? a.text : withoutAvoided(offlinePantry(items, heritage, avoid), avoid), live, source: a.source, ownKeyFailed: a.ownKeyFailed });
+    if (a.text && foundIn(avoid, a.text).length) a.text = null;
+    return reply(a, () => withoutAvoided(offlinePantry(items, heritage, avoid), avoid));
   }
 
-  const meal = typeof body.meal === "string" ? body.meal.trim().slice(0, 160) : "";
-  if (!meal) return NextResponse.json({ ok: false, error: "Choose a meal first." }, { status: 400 });
-  const prompt =
+  if (!DISH_KINDS.includes(kind as DishKind)) return refuse("The chef cannot answer that kind of question.", 400);
+  const meal = typeof body.meal === "string" && body.meal.length <= 160 ? chefDish(body.meal, await loadCatalog(await db())) : null;
+  if (!meal) return refuse("The chef only answers questions about dishes in our food list.", 400);
+  const prompt = (
     kind === "SUBSTITUTION" ? `As a Nigerian culinary expert, provide 2-3 healthy and authentic ingredient substitution suggestions for the Nigerian dish '${meal}'. Keep it concise and practical.` :
     kind === "TIPS" ? `Provide 3 authentic chef tips for perfecting the taste, aroma, and presentation of Nigerian '${meal}'.` :
-    `Provide a traditional, step-by-step authentic Nigerian recipe for preparing '${meal}', including prep time, key ingredients, and cooking steps. Keep the tone warm and informative.`;
+    `Provide a traditional, step-by-step authentic Nigerian recipe for preparing '${meal}', including prep time, key ingredients, and cooking steps. Keep the tone warm and informative.`) + BRIEF;
   const a = await answer(user.id, prompt + rule);
   // A dish may hold one of those foods because the person asked about it by name, so the answer says so plainly.
   const found = foundIn(avoid, meal, a.text);
   const warning = found.length ? `Take care: this mentions ${inWords(found)}, which your household never eats.\n\n` : "";
-  return NextResponse.json({ ok: true, text: a.text ? warning + a.text : warning + withoutAvoided(offlineAdvice(meal, kind), avoid), live: !!a.text, source: a.source, ownKeyFailed: a.ownKeyFailed });
+  if (a.text) a.text = warning + a.text;
+  return reply(a, () => warning + withoutAvoided(offlineAdvice(meal, kind as DishKind), avoid));
 }

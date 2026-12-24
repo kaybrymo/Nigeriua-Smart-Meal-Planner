@@ -159,7 +159,7 @@ h1, h2, h3 { letter-spacing: -0.022em; }
   }
 }
 
-/* Dark green frosted panel: the sign-in side panel, dashboard hero, wallet card. */
+/* Dark green frosted panel: the sign-in side panel and dashboard hero. */
 .adire, .glass-dark {
   background-color: rgb(26 61 42 / 0.92);
   background-image:

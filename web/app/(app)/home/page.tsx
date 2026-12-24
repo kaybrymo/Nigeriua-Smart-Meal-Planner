@@ -1,5 +1,5 @@
 "use client";
-import { ArrowRight, ArrowUpRight, Bell, BellRing, Check, ChefHat, MapPin, Plus, RefreshCw, Truck, Wallet as WalletIcon } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bell, BellRing, Check, ChefHat, MapPin, Plus, RefreshCw, Truck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { dayEntries, EmptyMealRow, MealPhotoCard, MealThumb, PERIOD_ORDER, todayIndex } from "@/components/meal-card";
@@ -85,12 +85,9 @@ export default function HomePage() {
           <h1 className="serif truncate text-[30px] font-medium leading-tight sm:text-[36px]">{greeting}, {first}</h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {state.features.market && <><Link href="/wallet" className="hidden items-center gap-2 rounded-full glass py-2 pl-2 pr-4 text-sm font-bold shadow-card sm:flex" aria-label={`Wallet balance ${naira(state.wallet.balanceKobo / 100)}`}>
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-lime-400 text-palm-900"><WalletIcon size={14} /></span>{naira(state.wallet.balanceKobo / 100)}
-          </Link>
-          <Link href="/orders" className="relative grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label={`My orders${openOrders.length ? `, ${openOrders.length} in progress` : ""}`}>
+          {state.features.market && <Link href="/orders" className="relative grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label={`My orders${openOrders.length ? `, ${openOrders.length} in progress` : ""}`}>
             <Truck size={18} />{!!openOrders.length && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-suya-600 ring-2 ring-surface" />}
-          </Link></>}
+          </Link>}
           <Link href="/notifications" className="relative grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>
             <Bell size={18} />{!!unread && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-suya-600 ring-2 ring-surface" />}
           </Link>
