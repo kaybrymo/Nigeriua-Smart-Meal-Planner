@@ -77,6 +77,19 @@ export const FOOD_PHOTOS: Record<string, FoodPhoto> = {
   "kosai": { src: "/food/akara-0.webp", credit: "AkinkuotuFunmi", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3ABeans_Ball-Akara.jpg" },
   "fisherman’s soup": { src: "/food/fisherman-soup-0.webp", credit: "Mis3009", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3AFisherman_Soup.jpg" },
   "miyan kuka": { src: "/food/miyan-kuka-5.webp", credit: "Zahrah0", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3ATuwo_da_miyan_kuka.jpg" },
+  // Regional dishes, looked at and matched by hand on 24 Dec 2026.
+  "beniseed soup (eka)": { src: "/food/beniseed-soup-0.webp", credit: "Aderiqueza", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3ABeniseed_Soup.jpg" },
+  "okoho soup": { src: "/food/okoho-soup-0.webp", credit: "Patrotic9gerian", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3AOkoho111222.jpg" },
+  "pounded yam + okra soup": { src: "/food/pounded-yam-okra-0.webp", credit: "Aderiqueza", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3APounded_Yam_served_with_Okro_Soup.jpg" },
+  "roasted yam + palm oil": { src: "/food/roasted-yam-0.webp", credit: "Meritkosy", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3ARoasted_yam_with_red_oil.jpg" },
+  "onunu": { src: "/food/onunu-0.webp", credit: "TopmanJnr1", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3AOnunu_Dish.jpg" },
+  "boiled plantain + fresh fish pepper soup": { src: "/food/plantain-fish-pepper-soup-0.webp", credit: "Aderiqueza", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3ACatfish_and_Plantain_Pepper_Soup.jpg" },
+  "bole + roasted fish": { src: "/food/bole-fish-0.webp", credit: "Aderiqueza", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3ARoasted_plantain_with_fish.jpg" },
+  "rivers native soup": { src: "/food/rivers-native-soup-0.webp", credit: "Kobo Medlyn", license: "CC BY 4.0", source: "https://commons.wikimedia.org/wiki/File%3AA_rich_plate_of_Native_soup.jpg" },
+  "seafood okra soup": { src: "/food/seafood-okra-0.webp", credit: "Aderiqueza", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3ASeafood_Okro.jpg" },
+  "otong soup": { src: "/food/otong-soup-0.webp", credit: "1qfoodplatter", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3AOtong_soup.jpg" },
+  "banga rice": { src: "/food/banga-rice-0.webp", credit: "Atimukoh", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3ABanga_rice.jpg" },
+  "isi ewu": { src: "/food/isi-ewu-0.webp", credit: "Aderiqueza", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3AIsi_ewu.jpg" },
 };
 
 const KEYS = Object.keys(FOOD_PHOTOS).sort((a, b) => b.length - a.length);

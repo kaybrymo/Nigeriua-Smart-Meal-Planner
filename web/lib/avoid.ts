@@ -26,7 +26,7 @@ const group = (label: string, hint: string, also: string[], yes: string, not?: s
 /** The choices offered as buttons: common allergens first, then meats. */
 export const FOOD_GROUPS: Group[] = [
   group("Groundnut", "Peanuts, suya spice, kuli-kuli, groundnut oil", ["groundnuts", "ground nut", "peanut", "peanuts", "gyada", "epa"],
-    "ground ?nuts?|peanuts?|kuli ?kuli|kulikuli|yaji|suya|kilishi|gyada|geda|taushe|epa|ose oji|okwuose|nut butter|mixed nuts|bambara|okpa"),
+    "ground ?nuts?|peanuts?|kuli ?kuli|kulikuli|yaji|suya|kilishi|gyada|geda|taushe|epa|ose oji|okwuose|nut butter|mixed nuts|bambara|okpa|akpukpa|omisagwe"),
   group("Fish", "Fresh, smoked and dried fish, stockfish", ["fishes"],
     "\\w*fish(?:es)?|fisherman\\w*|titus|mackerel|tilapia|croaker|panla|okporoko|mangala|sardines?|tuna|salmon|bonga|shawa|kote|herrings?|hake|cod|anchov\\w+|point kill|sea ?food", "cray ?fish|shell ?fish"),
   group("Crayfish and shellfish", "Crayfish, prawns, crab, periwinkle, snail", ["crayfish", "cray fish", "shellfish", "shell fish", "shrimp", "shrimps"],
@@ -46,7 +46,7 @@ export const FOOD_GROUPS: Group[] = [
 
 /** Other foods people name in several ways. The first list is what they may type; the second is what to look for. */
 const OTHER_NAMES: [string[], string][] = [
-  [["beans", "bean", "ewa"], "beans?|bean\\w*|moi ?moi|moin ?moin|akara|kosai|ewa|ekuru|gbegiri|adalu|dan wake"],
+  [["beans", "bean", "ewa"], "beans?|bean\\w*|moi ?moi|moin ?moin|akara|kosai|ewa|ekuru|gbegiri|adalu|dan wake|kuese|pigeon peas?|fio fio"],
   [["okra", "okro", "ila"], "okra|okro|ila"],
   [["plantain", "plantains", "dodo", "boli"], "plantains?|dodo|boli|kekefiyai"],
   [["yam", "yams"], "yams?|iyan|amala|elubo|asaro|dundun|ikokore|ukodo|ji mmiri oku"],
@@ -54,6 +54,7 @@ const OTHER_NAMES: [string[], string][] = [
   [["maize", "corn"], "maize|corn|sweet ?corn|corn ?(?:flour|starch)|ogi|pap|akamu|masara|agidi|eko|gwate|custard|golden morn"],
   [["rice"], "rice|shinkafa|masa|waina|ofada"],
   [["millet"], "millet|fura|kunu|kunun"],
+  [["sesame", "sesame seed", "sesame seeds", "beniseed", "beniseeds", "benniseed", "ridi"], "sesame|benn?iseeds?|ridi|eka|nyam kpee"],
   [["egusi", "melon", "melon seed", "melon seeds"], "egusi|melon seeds?"],
   [["iru", "locust bean", "locust beans", "dawadawa", "ogiri"], "iru|locust beans?|dawadawa|ogiri"],
   [["palm oil", "red oil"], "palm oil|red oil|palm (?:fruit|nut)\\w*|banga|akwu"],

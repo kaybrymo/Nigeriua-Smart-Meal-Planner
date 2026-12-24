@@ -28,7 +28,10 @@ export type HistoryItem = {
 export type ShoppingItem = {
   id: string; planId: string; category: string; itemName: string; quantity: string; isPurchased: boolean; isCustom: boolean; price: number;
 };
-export type PantryItem = { id: string; name: string; category: string; quantity: string; isAvailable: boolean; createdAt: string };
+export type PantryItem = { id: string; name: string; category: string; quantity: string; isAvailable: boolean; createdAt: string;
+  /** Set by the admin's test kitchen, so its undo knows what to put back: an item it added, or one it marked in stock again. */
+  testStock?: "ADDED" | "RESTOCKED" | null;
+};
 
 export type Vendor = {
   id: string; userId: string | null; businessName: string; contactName: string; phone: string; email: string; address: string;
