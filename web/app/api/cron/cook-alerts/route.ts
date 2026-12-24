@@ -1,20 +1,27 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { sendDueCookAlerts } from "@/lib/server/cook-alerts";
+import { redeemTicket, sendDueCookAlerts } from "@/lib/server/cook-alerts";
 
 export const dynamic = "force-dynamic";
 
+function hasSecret(auth: string): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return false;
+  const given = Buffer.from(auth), want = Buffer.from(`Bearer ${secret}`);
+  return given.length === want.length && timingSafeEqual(given, want);
+}
+
 /**
- * Sends the cooking alerts that are due. A scheduler calls this every few minutes with
- * `Authorization: Bearer <CRON_SECRET>` (Vercel Cron sends that header itself when CRON_SECRET is set).
+ * Sends the cooking alerts that are due. A scheduler calls this every 15 minutes or so, with either
+ * - `Authorization: Ticket <id>`: a one-time ticket that our own timer (neon/cook-alert-timer) left in the database, or
+ * - `Authorization: Bearer <CRON_SECRET>`: for any other scheduler, such as Vercel Cron.
  */
 export async function GET(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return NextResponse.json({ ok: false, error: "CRON_SECRET is not set." }, { status: 503 });
-  const given = Buffer.from(req.headers.get("authorization") ?? "");
-  const want = Buffer.from(`Bearer ${secret}`);
-  if (given.length !== want.length || !timingSafeEqual(given, want)) return NextResponse.json({ ok: false }, { status: 401 });
-  const result = await sendDueCookAlerts(await db());
-  return NextResponse.json({ ok: true, ...result });
+  const auth = req.headers.get("authorization") ?? "";
+  const ticket = /^Ticket ([0-9a-f-]{36})$/.exec(auth)?.[1];
+  if (!ticket && !hasSecret(auth)) return NextResponse.json({ ok: false }, { status: 401 });
+  const d = await db();
+  if (ticket && !(await redeemTicket(d, ticket))) return NextResponse.json({ ok: false }, { status: 401 });
+  return NextResponse.json({ ok: true, ...(await sendDueCookAlerts(d)) });
 }

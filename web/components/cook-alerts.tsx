@@ -2,9 +2,9 @@
 import { BellRing, BellOff, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ALERT_PERIODS, alertMessage, alertTag, DEFAULT_ALERT_TIMES, duePeriods, localNow, PERIOD_WORD, type AlertTimes } from "@/lib/cook-alerts";
-import { isInstalled, isIPhoneOrIPad } from "@/lib/install";
+import { alertsAsked, isInstalled, isIPhoneOrIPad, setAlertsAsked } from "@/lib/install";
 import { useApp } from "./store";
-import { cx, Field, Spinner } from "./ui";
+import { cx, Field, Modal, Spinner } from "./ui";
 
 const LABEL = { BREAKFAST: "Breakfast", LUNCH: "Lunch", DINNER: "Dinner" } as const;
 const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Lagos"; } catch { return "Africa/Lagos"; } };
@@ -46,6 +46,53 @@ async function enableOnThisPhone(pushKey: string | null): Promise<{ ok: boolean;
   }
 }
 
+type App = Pick<ReturnType<typeof useApp>, "act" | "toast">;
+const saveAlerts = (act: App["act"], enabled: boolean, times: AlertTimes, success: string) =>
+  act("saveCookAlerts", { enabled, times, timeZone: browserZone() }, { success });
+
+/** Everything one tap on "Turn on alerts" does. Returns what the phone now allows. */
+async function turnAlertsOn({ act, toast }: App, pushKey: string | null, times: AlertTimes): Promise<NotificationPermission | "unsupported"> {
+  const r = await enableOnThisPhone(pushKey);
+  if (!r.ok) toast(r.error!, "error");
+  else {
+    if (r.sub?.endpoint) await act("savePushSubscription", { endpoint: r.sub.endpoint, keys: r.sub.keys }, { silent: true });
+    await saveAlerts(act, true, times, "Cooking alerts are on.");
+  }
+  return r.perm ?? (supported() ? Notification.permission : "unsupported");
+}
+
+/**
+ * Offers cook alerts by itself, once per phone, the first time Today is opened where alerts can work. The phone's own
+ * permission question still waits for the tap: iPhones require that, and a "no" there is hard to undo.
+ */
+export function CookAlertsOffer() {
+  const { state, act, toast, online } = useApp();
+  const { pushKey, times } = state.cookAlerts;
+  const [open, setOpen] = useState(false);
+  const [working, setWorking] = useState(false);
+  useEffect(() => {
+    if (!online || alertsAsked() || mustInstallFirst()) return;
+    let gone = false;
+    void permission().then((p) => { if (!gone && p === "default") setOpen(true); });
+    return () => { gone = true; };
+  }, [online]);
+  const close = () => { setAlertsAsked(); setOpen(false); };
+  const turnOn = async () => {
+    setWorking(true);
+    try { await turnAlertsOn({ act, toast }, pushKey, times); } finally { setWorking(false); close(); }
+  };
+  const chosen = ALERT_PERIODS.filter((p) => times[p]);
+  return (
+    <Modal open={open} onClose={close} title="Remind you when it's time to cook?" subtitle="An alert on this phone, with the meal from today's plan."
+      footer={<><button onClick={close} disabled={working} className="btn-ghost">Not now</button><button onClick={turnOn} disabled={working} className="btn-primary">{working ? <Spinner /> : <BellRing size={16} />} Turn on alerts</button></>}>
+      <ul className="grid grid-cols-3 gap-3 text-center">
+        {chosen.map((p) => <li key={p} className="rounded-xl bg-ivory px-1 py-3"><p className="eyebrow">{LABEL[p]}</p><p className="mt-1 text-sm font-semibold">{times[p]}</p></li>)}
+      </ul>
+      <p className="mt-4 text-sm text-ink-soft">You can change the times or turn alerts off in your profile.</p>
+    </Modal>
+  );
+}
+
 /** Profile card: turn "time to cook" alerts on or off and choose a time for each meal. */
 export function CookAlertsCard() {
   const { state, act, busy, toast, online } = useApp();
@@ -59,16 +106,10 @@ export function CookAlertsCard() {
   useEffect(() => { void permission().then(setPerm); setNeedsHomeScreen(mustInstallFirst()); setApple(isIPhoneOrIPad()); }, []);
   useEffect(() => { setTimes(ca.times); }, [ca.times]);
 
-  const save = (enabled: boolean, success: string) => act("saveCookAlerts", { enabled, times, timeZone: browserZone() }, { success });
+  const save = (enabled: boolean, success: string) => saveAlerts(act, enabled, times, success);
   const turnOn = async () => {
     setWorking(true);
-    try {
-      const r = await enableOnThisPhone(ca.pushKey);
-      setPerm(r.perm ?? (supported() ? Notification.permission : "unsupported"));
-      if (!r.ok) { toast(r.error!, "error"); return; }
-      if (r.sub?.endpoint) await act("savePushSubscription", { endpoint: r.sub.endpoint, keys: r.sub.keys }, { silent: true });
-      await save(true, "Cooking alerts are on.");
-    } finally { setWorking(false); }
+    try { setPerm(await turnAlertsOn({ act, toast }, ca.pushKey, times)); } finally { setWorking(false); }
   };
   const test = async () => {
     const r = await act<{ delivered: number; title: string; body: string }>("sendTestCookAlert", { timeZone: browserZone() });

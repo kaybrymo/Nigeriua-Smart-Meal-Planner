@@ -13,4 +13,8 @@ export const isInstalled = (): boolean =>
 // Like the theme, this belongs to the phone and not the account, so signing out does not bring the guide back.
 const DISMISSED_KEY = "smp_install_guide_closed";
 export const guideClosed = (): boolean => { try { return localStorage.getItem(DISMISSED_KEY) === "1"; } catch { return false; } };
+// The question about cook alerts that opens by itself. Asked once per phone; the card on Today stays for later.
+const ALERTS_ASKED_KEY = "smp_alerts_asked";
+export const alertsAsked = (): boolean => { try { return localStorage.getItem(ALERTS_ASKED_KEY) === "1"; } catch { return true; } };
+export const setAlertsAsked = (): void => { try { localStorage.setItem(ALERTS_ASKED_KEY, "1"); } catch { /* private mode: never asked by itself */ } };
 export const closeGuide = (): void => { try { localStorage.setItem(DISMISSED_KEY, "1"); } catch { /* private mode: closed until the page reloads */ } };

@@ -236,4 +236,6 @@ CREATE TABLE IF NOT EXISTS cook_alert_log (
   user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, day date NOT NULL, meal_period text NOT NULL,
   sent_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, day, meal_period)
 );
+-- One-time tickets the alert timer uses to call the website (see neon/cook-alert-timer).
+CREATE TABLE IF NOT EXISTS cook_alert_tickets (id text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now());
 `;

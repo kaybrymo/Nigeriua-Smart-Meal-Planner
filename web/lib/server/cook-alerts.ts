@@ -47,6 +47,10 @@ export async function pushToUser(d: Db, userId: string, payload: { title: string
   return delivered;
 }
 
+/** Uses up a ticket from the alert timer. True only the first time, and only while the ticket is fresh. */
+export const redeemTicket = async (d: Db, id: string): Promise<boolean> =>
+  (await d.run("DELETE FROM cook_alert_tickets WHERE id = $1 AND created_at > now() - interval '2 minutes'", [id])) === 1;
+
 /**
  * Sends every alert that is due now. Run every few minutes by a scheduler; each meal's alert goes out at most
  * once a day, so running it more often is harmless.
