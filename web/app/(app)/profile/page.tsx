@@ -1,6 +1,7 @@
 "use client";
 import { KeyRound, Save, X } from "lucide-react";
 import { useState } from "react";
+import { AvoidFoodsCard, planChange } from "@/components/avoid-foods";
 import { GeminiKeyCard } from "@/components/gemini-key";
 import { useApp } from "@/components/store";
 import { cx, Field, PageHeader, Spinner } from "@/components/ui";
@@ -14,7 +15,7 @@ const LEVEL_LABEL: Record<string, string> = { FAVOURITE: "Favourite", PREFERRED:
 const PREF_TABS = [["MEAL", "Meals"], ["PROTEIN", "Proteins"], ["SOUP", "Soups"], ["SWALLOW", "Swallows"], ["DRINK", "Drinks"]] as const;
 
 export default function ProfilePage() {
-  const { state, catalog, act, busy } = useApp();
+  const { state, catalog, act, busy, toast } = useApp();
   const h = state.household!;
   const mixedInit = h.primaryCuisine === "Mixed Nigerian";
   const [f, setF] = useState({ name: h.name, adultCount: h.adultCount, childrenCount: h.childrenCount, primaryCuisine: h.primaryCuisine, secondaryCuisine: mixedInit ? "Popular across Nigeria" : h.secondaryCuisine, state: h.state, city: h.city, phone: h.phone });
@@ -88,15 +89,17 @@ export default function ProfilePage() {
         </div>
       </div>
 
+      <AvoidFoodsCard />
+
       <section className="card mt-6 p-5">
         <h2 className="text-lg font-semibold">Food preferences</h2>
-        <p className="mt-1 text-sm text-ink-mute">Favourites appear more often. “Avoid” makes a dish rare, and “Never” removes it from your timetable.</p>
+        <p className="mt-1 text-sm text-ink-mute">Favourites appear more often. “Avoid” makes a dish rare, and “Never” takes it out of your timetable for good.</p>
         <div role="tablist" className="mt-4 flex gap-1.5 overflow-x-auto pb-1">{PREF_TABS.map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cx("chip shrink-0", tab === k && "chip-on")}>{label}</button>)}</div>
         <ul className="mt-4 grid gap-x-8 sm:grid-cols-2">
           {names[tab].map((n) => (
             <li key={n} className="flex items-center justify-between gap-3 border-b border-line py-2">
               <span className="min-w-0 truncate text-sm">{n}</span>
-              <select value={level(n)} onChange={(e) => act("setPreference", { category: tab, itemName: n, level: e.target.value })} aria-label={`Preference for ${n}`}
+              <select value={level(n)} onChange={async (e) => { const r = await act("setPreference", { category: tab, itemName: n, level: e.target.value }); const m = r.ok ? planChange(r.data) : ""; if (m) toast(m); }} aria-label={`Preference for ${n}`}
                 className={cx("shrink-0 rounded-lg border px-2 py-1 text-xs font-semibold", ["FAVOURITE", "PREFERRED"].includes(level(n)) ? "border-palm-200 bg-palm-50 text-palm-700" : ["AVOID", "NEVER"].includes(level(n)) ? "border-red-200 bg-danger-soft text-danger" : "border-line bg-surface text-ink-soft")}>
                 <option value="">No preference</option>{PREF_LEVELS.map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
               </select>

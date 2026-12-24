@@ -1,14 +1,14 @@
 "use client";
 import { CalendarPlus, Check, Lock, MoreHorizontal, Printer, RefreshCw, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
-import { MealRow, PERIOD_ORDER, todayIndex } from "@/components/meal-card";
+import { dayEntries, EmptyMealRow, MealRow, PERIOD_ORDER, todayIndex } from "@/components/meal-card";
 import { MealDetail, type MealRef } from "@/components/meal-detail";
 import { useApp } from "@/components/store";
 import { cx, Empty, Modal, Spinner } from "@/components/ui";
 import { DAY_NAMES } from "@/lib/types";
 
 export default function PlanPage() {
-  const { state, act, busy } = useApp();
+  const { state, held, act, busy } = useApp();
   const [open, setOpen] = useState<MealRef | null>(null);
   const [confirm, setConfirm] = useState<null | "regenerateWeek" | "newWeek">(null);
   const [menu, setMenu] = useState(false);
@@ -22,6 +22,8 @@ export default function PlanPage() {
   const slots = byDay(day);
   const dayMeals = slots.filter((s) => s.mealPeriod !== "DRINK");
   const dayCooked = dayMeals.filter((s) => s.isCompleted).length;
+  const entries = dayEntries(state.slots, held, day);
+  const fill = async (period: string) => { setSwapping(period); await act("fillSlot", { day, period }, { success: "Meal found." }); setSwapping(null); };
   const next = dayMeals.find((s) => !s.isCompleted);
 
   // Calendar dates for the strip come from the plan's Monday start date.
@@ -49,7 +51,7 @@ export default function PlanPage() {
           {range && <p className="text-xs font-medium text-ink-mute">{range}</p>}
         </div>
         <div className="relative flex shrink-0 items-center gap-2">
-          <button onClick={() => setConfirm("regenerateWeek")} disabled={!!busy || !state.slots.length} className="btn-primary hidden sm:inline-flex">{busy === "regenerateWeek" ? <Spinner /> : <RefreshCw size={16} />} Regenerate</button>
+          <button onClick={() => setConfirm("regenerateWeek")} disabled={!!busy || !state.plan} className="btn-primary hidden sm:inline-flex">{busy === "regenerateWeek" ? <Spinner /> : <RefreshCw size={16} />} Regenerate</button>
           <button onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-haspopup="menu" aria-label="More actions" className="grid h-11 w-11 place-items-center rounded-full glass shadow-card"><MoreHorizontal size={18} /></button>
           {menu && (
             <>
@@ -68,7 +70,7 @@ export default function PlanPage() {
         </div>
       </header>
 
-      {!state.slots.length ? (
+      {!state.plan ? (
         <Empty icon={<Sparkles size={22} />} title="No timetable yet" body="Create a weekly plan built around your household's cuisine and kitchen." action={<button onClick={() => run("newWeek")} disabled={!!busy} className="btn-primary">{busy === "newWeek" && <Spinner />} Create weekly plan</button>} />
       ) : (
         <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)] print:block">
@@ -96,7 +98,7 @@ export default function PlanPage() {
             <div className="card mt-4 p-4">
               <div className="flex items-center justify-between gap-3 text-sm">
                 <p className="font-bold">{DAY_NAMES[day]} · {dayCooked} of {dayMeals.length} cooked</p>
-                <p className="truncate text-xs font-semibold text-ink-mute">{next ? `${next.mealPeriod[0]}${next.mealPeriod.slice(1).toLowerCase()} pending` : "All done"}</p>
+                <p className="truncate text-xs font-semibold text-ink-mute">{next ? `${next.mealPeriod[0]}${next.mealPeriod.slice(1).toLowerCase()} pending` : dayMeals.length ? "All done" : "Nothing planned"}</p>
               </div>
               <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-sand" role="progressbar" aria-valuenow={dayCooked} aria-valuemin={0} aria-valuemax={dayMeals.length} aria-label={`${DAY_NAMES[day]} progress`}>
                 <div className="h-full rounded-full bg-palm-600 transition-all duration-500" style={{ width: `${dayMeals.length ? (dayCooked / dayMeals.length) * 100 : 0}%` }} />
@@ -104,7 +106,9 @@ export default function PlanPage() {
             </div>
 
             <div className="mt-4 space-y-2.5">
-              {slots.map((s) => <MealRow key={s.id} slot={s} swapping={swapping === s.id} onSwap={(slot) => swap(slot.id)} onOpen={(slot) => setOpen({ mealName: slot.mealName, slot })} />)}
+              {entries.map((e) => e.slot
+                ? <MealRow key={e.slot.id} slot={e.slot} swapping={swapping === e.slot.id} onSwap={(slot) => swap(slot.id)} onOpen={(slot) => setOpen({ mealName: slot.mealName, slot })} />
+                : <EmptyMealRow key={e.period} entry={e} filling={swapping === e.period} onFill={() => fill(e.period)} />)}
             </div>
             <div className="mt-4 flex items-center justify-between gap-3">
               <p className="text-xs text-ink-mute">{locked ? `${locked} meal${locked === 1 ? " is" : "s are"} locked this week.` : "Open a meal to lock it in or mark it cooked."}</p>
@@ -135,6 +139,7 @@ export default function PlanPage() {
                           const slot = row.find((x) => x.mealPeriod === period);
                           return (
                             <td key={period} className="align-top">
+                              {!slot && <button onClick={() => setDay(i)} className="flex min-h-[44px] w-full items-start rounded-xl border border-dashed border-ink-mute/40 px-2 py-2 text-left text-ink-mute">Empty</button>}
                               {slot && (
                                 <button onClick={() => setOpen({ mealName: slot.mealName, slot })} title={slot.mealName}
                                   className={cx("flex h-full min-h-[44px] w-full items-start gap-1.5 rounded-xl px-2 py-2 text-left font-medium leading-snug transition hover:bg-palm-100", slot.isCompleted ? "bg-palm-50 text-ink-mute" : i === day ? "bg-palm-50" : "bg-ivory")}>

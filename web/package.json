@@ -7,6 +7,7 @@
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
     "start": "next start",
+    "test": "node --import ./tests/ts.mjs --experimental-strip-types --no-warnings --test tests/*.test.ts",
     "lint": "eslint"
   },
   "dependencies": {

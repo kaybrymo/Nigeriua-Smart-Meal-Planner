@@ -1,6 +1,7 @@
 "use client";
 import { Ban, Check, ChefHat, Clock, Lock, LockOpen, Minus, PackageX, Play, Plus, RefreshCw, ShoppingBasket, Sparkles, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { avoidFrom, drinkConflicts, foundIn, inWords, mealConflicts, namedConflicts, safeHarmony, UNKNOWN } from "@/lib/avoid";
 import { alignAccompaniments, GENERAL_METHOD, getPreparationGuide } from "@/lib/engine/harmonizer";
 import { analyzePantryMatch } from "@/lib/engine/recommendation";
 import { effectiveServings, scaleRecipe } from "@/lib/engine/scaler";
@@ -58,7 +59,7 @@ export function AiAnswer({ text, live, ownKeyFailed = false }: { text: string; l
 }
 
 export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: () => void }) {
-  const { state, catalog, act, busy } = useApp();
+  const { state, catalog, act, busy, toast } = useApp();
   const [tab, setTab] = useState<(typeof TABS)[number]>("Recipe");
   const [servings, setServings] = useState<number | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
@@ -77,7 +78,11 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
 
   const guide = useMemo(() => (name ? getPreparationGuide(name, ingredients) : null), [name, ingredients]);
   const scaled = useMemo(() => (guide ? scaleRecipe(guide, h?.adultCount ?? 2, h?.childrenCount ?? 2, target) : null), [guide, h, target]);
-  const harmony = useMemo(() => (name ? alignAccompaniments(name) : null), [name]);
+  const avoid = avoidFrom(state.preferences);
+  const harmony = useMemo(() => (name ? safeHarmony(avoid, alignAccompaniments(name), catalog) : null), [name, avoid, catalog]);
+  const has = useMemo(() => (!name ? [] : [...new Set([
+    ...(cat ? mealConflicts(avoid, cat, catalog) : drink ? drinkConflicts(avoid, drink) : namedConflicts(avoid, name, catalog)), ...foundIn(avoid, ingredients),
+  ])].filter((x) => x !== UNKNOWN)), [name, cat, drink, ingredients, avoid, catalog]);
   const videos = useMemo(() => (name ? videosForDish(name) : []), [name]);
   const pantry = useMemo(() => (name && ingredients ? analyzePantryMatch(name, cat?.category ?? "", ingredients, state.pantry) : null), [name, ingredients, cat, state.pantry]);
 
@@ -85,13 +90,17 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
   const period = slot ? PERIOD_STYLE[slot.mealPeriod] : null;
   const sides = slot ? [slot.proteinName, slot.soupName, slot.swallowName].filter(Boolean) : [];
   const slotAct = async (type: string, success: string, close = false) => {
-    const r = await act(type, { slotId: slot!.id }, { success });
-    if (r.ok && close) onClose();
+    const r = await act(type, { slotId: slot!.id });
+    if (!r.ok) return;
+    const empty = !!(r.data as { empty?: boolean } | null)?.empty;
+    toast(empty ? "Nothing else fits your choices, so this meal is now empty." : success);
+    if (close || empty) onClose();
   };
 
   return (
     <Modal open onClose={onClose} wide title={name} subtitle={[period?.label, slot ? ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][slot.dayOfWeek] : null, cat?.category].filter(Boolean).join(" · ") || guide.category}>
       <div className="space-y-5">
+        {has.length > 0 && <p role="alert" className="rounded-2xl border border-red-200 bg-danger-soft px-4 py-3 text-sm font-medium text-danger">This has {inWords(has)}, which your household does not eat. We never plan or suggest it.</p>}
         {foodPhoto(name) && <MealThumb name={name} className="aspect-[21/9] w-full rounded-3xl" />}
         {(cat?.description || sides.length > 0) && (
           <div>
@@ -173,8 +182,8 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
 
         {tab === "Pairing" && (
           <div className="space-y-4 text-sm">
-            <p className="leading-relaxed text-ink-soft">{harmony.culinaryExplanation}</p>
-            {[["Goes with", harmony.recommendedSoups, harmony.selectedSoup], ["Drinks", harmony.recommendedDrinks, harmony.selectedDrink], ["Proteins", harmony.recommendedProteins, harmony.selectedProtein]].map(([title, list, best]) => (
+            {harmony.culinaryExplanation && <p className="leading-relaxed text-ink-soft">{harmony.culinaryExplanation}</p>}
+            {[["Goes with", harmony.recommendedSoups, harmony.selectedSoup], ["Drinks", harmony.recommendedDrinks, harmony.selectedDrink], ["Proteins", harmony.recommendedProteins, harmony.selectedProtein]].filter(([, list]) => (list as string[]).length).map(([title, list, best]) => (
               <div key={title as string}>
                 <p className="mb-2 font-bold">{title as string}</p>
                 <div className="flex flex-wrap gap-2">{(list as string[]).map((x) => <span key={x} className={cx("badge normal-case tracking-normal", x === best ? "bg-palm-600 text-white" : "bg-sand text-ink-soft")}>{x === best && <Check size={11} />}{x}</span>)}</div>

@@ -1,4 +1,5 @@
 // Ported from the Android app's RecommendationEngine.kt. Pure functions, usable on server or client.
+import { avoidFrom, drinkConflicts, foundIn, mealConflicts, namedConflicts, slotConflicts, type Facts } from "../avoid";
 import type { Drink, Exclusion, HistoryItem, Household, Meal, MealSlot, PantryItem, Preference, Protein, Soup, Swallow } from "../types";
 
 export type PantryMatch = {
@@ -48,15 +49,21 @@ export function isLightBreakfastMeal(meal: Meal): boolean {
 export type ScoreCtx = {
   household: Household; preferences: Preference[]; exclusions: Exclusion[]; recentHistory: HistoryItem[];
   proteins: Protein[]; soups: Soup[]; swallows: Swallow[]; pantry: PantryItem[];
+  /** Every soup and swallow, hidden ones included, so what a dish contains can always be looked up. */
+  facts?: Facts;
 };
 
+/** Scores a dish for one meal. Null means the household cannot have it, and there is no way round that. */
 export function scoreCandidate(meal: Meal, period: string, ctx: ScoreCtx, alreadySelected: string[] = [], lightBreakfastInPantry = true): Candidate | null {
   const { household, preferences, exclusions, recentHistory, proteins, soups, swallows, pantry } = ctx;
   if (exclusions.some((e) => eq(e.itemName, meal.name))) return null;
   const pref = new Map(preferences.map((p) => [p.itemName, p.level]));
   const mealPref = pref.get(meal.name);
-  if (mealPref === "NEVER") return null;
-  const bad = (n: string) => pref.get(n) === "NEVER" || pref.get(n) === "AVOID";
+  const avoid = avoidFrom(preferences);
+  const facts = ctx.facts ?? { soups, swallows };
+  if (mealConflicts(avoid, meal, facts).length) return null;
+  const bad = (n: string) => pref.get(n) === "NEVER" || pref.get(n) === "AVOID" || foundIn(avoid, n).length > 0 || namedConflicts(avoid, n, facts).length > 0;
+  const badProtein = (n: string) => pref.get(n) === "NEVER" || pref.get(n) === "AVOID" || foundIn(avoid, n).length > 0;
 
   let score = 0;
   const allowed = meal.mealPeriods.split(",").map((p) => p.trim().toUpperCase());
@@ -100,13 +107,13 @@ export function scoreCandidate(meal: Meal, period: string, ctx: ScoreCtx, alread
   let protein = meal.defaultProtein;
   if (protein) {
     const pp = pref.get(protein);
-    if (pp === "FAVOURITE") score += 15;
+    if (pp === "NEVER" || foundIn(avoid, protein).length) {
+      // Another protein takes its place, or none: an egg on the side is simply left off.
+      const valid = /\begg/i.test(protein) ? [] : proteins.filter((p) => !badProtein(p.name));
+      protein = valid.length ? pick(valid).name : null;
+    } else if (pp === "FAVOURITE") score += 15;
     else if (pp === "PREFERRED") score += 8;
     else if (pp === "AVOID") score -= 40;
-    else if (pp === "NEVER") {
-      const valid = proteins.filter((p) => !bad(p.name));
-      if (valid.length) { protein = pick(valid).name; score += 5; }
-    }
   }
 
   let soup = meal.defaultSoup;
@@ -173,66 +180,72 @@ function lightBreakfastAvailable(meals: Meal[], pantry: PantryItem[]): boolean {
   return meals.some((m) => isLightBreakfastMeal(m) && analyzePantryMatch(m.name, m.category, m.ingredients, avail).canCookNow);
 }
 
-function pickDrink(drinks: Drink[], ctx: ScoreCtx, served: string[]): string {
+function pickDrink(drinks: Drink[], ctx: ScoreCtx, served: string[]): string | null {
+  const avoid = avoidFrom(ctx.preferences);
   const dp = new Map(ctx.preferences.filter((p) => p.category === "DRINK").map((p) => [p.itemName, p.level]));
-  const eligible = drinks.filter((d) => !ctx.exclusions.some((e) => eq(e.itemName, d.name)) && dp.get(d.name) !== "NEVER" && dp.get(d.name) !== "AVOID");
+  const eligible = drinks.filter((d) => !ctx.exclusions.some((e) => eq(e.itemName, d.name)) && dp.get(d.name) !== "AVOID" && !drinkConflicts(avoid, d).length);
   const unserved = eligible.filter((d) => !served.includes(d.name));
-  const chosen = unserved.length ? pick(unserved) : eligible.length ? pick(eligible) : drinks.length ? pick(drinks) : null;
-  return chosen?.name ?? "Zobo";
+  return unserved.length ? pick(unserved).name : eligible.length ? pick(eligible).name : null;
 }
 
-/** Generates meal slots. `days` limits generation to specific days; locked slots are always kept. */
-export function generateWeekPlan(input: PlanInput, days: number[] = [0, 1, 2, 3, 4, 5, 6]): NewSlot[] {
+export type Position = { day: number; period: string };
+const PERIODS = ["BREAKFAST", "LUNCH", "DINNER", "DRINK"];
+/** How far below the best dish another may score and still be picked, so variety never brings in a poor fit. */
+const VARIETY_RANGE = 120;
+
+/**
+ * Generates meal slots for the given positions. Locked slots are kept, unless they hold a food the household never eats.
+ * A position where nothing fits is left out: an empty meal is better than one the household cannot eat.
+ */
+export function fillPositions(input: PlanInput, wanted: Position[]): NewSlot[] {
   const meals = input.meals.filter((m) => m.isActive);
   const drinks = input.drinks.filter((d) => d.isActive);
-  const ctx: ScoreCtx = { ...input, proteins: input.proteins.filter((p) => p.isActive), soups: input.soups.filter((s) => s.isActive), swallows: input.swallows.filter((s) => s.isActive) };
-  const existing = input.existingSlots ?? [];
-  const out: NewSlot[] = [];
-  const selectedMeals: string[] = [];
-  const selectedDrinks: string[] = [];
-  for (const s of existing) {
-    const kept = s.isLocked || !days.includes(s.dayOfWeek);
-    if (kept) { selectedMeals.push(s.mealName); if (s.drinkName) selectedDrinks.push(s.drinkName); }
-  }
+  const facts = { soups: input.soups, swallows: input.swallows };
+  const ctx: ScoreCtx = { ...input, facts, proteins: input.proteins.filter((p) => p.isActive), soups: input.soups.filter((s) => s.isActive), swallows: input.swallows.filter((s) => s.isActive) };
+  const avoid = avoidFrom(input.preferences);
+  const existing = (input.existingSlots ?? []).filter((s) => !slotConflicts(avoid, s, input).length);
+  const isWanted = (s: MealSlot) => wanted.some((w) => w.day === s.dayOfWeek && w.period === s.mealPeriod);
+  const kept = existing.filter((s) => s.isLocked || !isWanted(s));
+  const selectedMeals = kept.map((s) => s.mealName);
+  const selectedDrinks = kept.flatMap((s) => (s.drinkName ? [s.drinkName] : []));
   const light = lightBreakfastAvailable(meals, input.pantry);
 
-  for (const day of days) {
-    for (const period of ["BREAKFAST", "LUNCH", "DINNER"]) {
-      const locked = existing.find((s) => s.dayOfWeek === day && s.mealPeriod === period && s.isLocked);
-      if (locked) { out.push(locked); continue; }
-      const cands = meals.map((m) => scoreCandidate(m, period, ctx, selectedMeals, light)).filter((c): c is Candidate => !!c).sort((a, b) => b.score - a.score);
-      let chosen: Candidate | null = cands.length ? pick(cands.slice(0, 3)) : null;
-      if (!chosen && meals.length) {
-        const fb = pick(meals);
-        chosen = { meal: fb, score: 10, selectedProtein: fb.defaultProtein, selectedSoup: fb.defaultSoup, selectedSwallow: fb.defaultSwallow, pantryCoveragePct: 0 };
-      }
-      if (!chosen) continue;
-      selectedMeals.push(chosen.meal.name);
-      out.push({ dayOfWeek: day, mealPeriod: period, mealName: chosen.meal.name, proteinName: chosen.selectedProtein, soupName: chosen.selectedSoup, swallowName: chosen.selectedSwallow, drinkName: null, isLocked: false, isCompleted: false });
+  const out: NewSlot[] = [];
+  for (const { day, period } of wanted) {
+    const locked = kept.find((s) => s.dayOfWeek === day && s.mealPeriod === period && s.isLocked);
+    if (locked) { out.push(locked); continue; }
+    if (period === "DRINK") {
+      const drink = pickDrink(drinks, ctx, selectedDrinks);
+      if (!drink) continue;
+      selectedDrinks.push(drink);
+      out.push({ dayOfWeek: day, mealPeriod: period, mealName: drink, proteinName: null, soupName: null, swallowName: null, drinkName: drink, isLocked: false, isCompleted: false });
+      continue;
     }
-    const lockedDrink = existing.find((s) => s.dayOfWeek === day && s.mealPeriod === "DRINK" && s.isLocked);
-    if (lockedDrink) { out.push(lockedDrink); continue; }
-    const drink = pickDrink(drinks, ctx, selectedDrinks);
-    selectedDrinks.push(drink);
-    out.push({ dayOfWeek: day, mealPeriod: "DRINK", mealName: drink, proteinName: null, soupName: null, swallowName: null, drinkName: drink, isLocked: false, isCompleted: false });
+    const cands = meals.map((m) => scoreCandidate(m, period, ctx, selectedMeals, light)).filter((c): c is Candidate => !!c).sort((a, b) => b.score - a.score);
+    if (!cands.length) continue;
+    const chosen = pick(cands.slice(0, 3).filter((c) => c.score >= cands[0].score - VARIETY_RANGE));
+    selectedMeals.push(chosen.meal.name);
+    out.push({ dayOfWeek: day, mealPeriod: period, mealName: chosen.meal.name, proteinName: chosen.selectedProtein, soupName: chosen.selectedSoup, swallowName: chosen.selectedSwallow, drinkName: null, isLocked: false, isCompleted: false });
   }
   return out;
 }
 
+/** A whole week, or only the given days. */
+export const generateWeekPlan = (input: PlanInput, days: number[] = [0, 1, 2, 3, 4, 5, 6]): NewSlot[] =>
+  fillPositions(input, days.flatMap((day) => PERIODS.map((period) => ({ day, period }))));
+
+/** The best other dish for a meal, or null when nothing else fits the household's choices. */
 export function findAlternativeMeal(currentMealName: string, period: string, input: PlanInput, disallowed: string[] = []): Candidate | null {
+  const ctx: ScoreCtx = { ...input, facts: { soups: input.soups, swallows: input.swallows }, proteins: input.proteins.filter((p) => p.isActive), soups: input.soups.filter((s) => s.isActive), swallows: input.swallows.filter((s) => s.isActive) };
   const cands = input.meals
     .filter((m) => m.isActive && !eq(m.name, currentMealName) && !disallowed.includes(m.name))
-    .map((m) => scoreCandidate(m, period, input))
+    .map((m) => scoreCandidate(m, period, ctx))
     .filter((c): c is Candidate => !!c)
     .sort((a, b) => b.score - a.score);
-  if (cands[0]) return cands[0];
-  const others = input.meals.filter((m) => !eq(m.name, currentMealName));
-  if (!others.length) return null;
-  const fb = pick(others);
-  return { meal: fb, score: 10, selectedProtein: fb.defaultProtein, selectedSoup: fb.defaultSoup, selectedSwallow: fb.defaultSwallow, pantryCoveragePct: 0 };
+  return cands[0] ?? null;
 }
 
-export function alternativeDrink(current: string, drinks: Drink[], ctx: ScoreCtx): string {
+export function alternativeDrink(current: string, drinks: Drink[], ctx: ScoreCtx): string | null {
   const pool = drinks.filter((d) => d.isActive && !eq(d.name, current));
   return pickDrink(pool, ctx, []);
 }
