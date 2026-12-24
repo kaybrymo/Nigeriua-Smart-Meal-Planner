@@ -5,8 +5,6 @@
 A free, open-source meal planner for Nigerian homes. It plans a week of Nigerian meals for your family, writes the
 shopping list, keeps track of what's in your kitchen and reminds you when it's time to cook.
 
-**Try it:** https://nigeriua-smart-meal-planner.vercel.app
-
 <p>
   <img src="docs/screenshots/home.jpg" width="200" alt="Home screen with this week's progress">
   <img src="docs/screenshots/plan.jpg" width="200" alt="Weekly timetable">
