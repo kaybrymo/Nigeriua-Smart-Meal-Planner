@@ -24,9 +24,6 @@ Administrators have a **Dish check** page (`/admin/dishes`) that lists every act
 ingredients. "Stock everything (testing)" puts every catalogue ingredient in your own kitchen; "Undo test stock" takes
 only those items out again.
 
-Dish photos live in `public/food`. Lists and search use the small copies in `public/food/small`, so after adding a photo run
-`node scripts/make-small-photos.mjs`. Phones keep photos for 30 days: give a changed photo a new file name.
-
 ## Tests
 
 ```bash
@@ -37,6 +34,11 @@ The tests build hundreds of weekly plans for different households and check that
 the household never eats. They also run the real sign-in, sign-up and "Ask the chef" code against a Postgres on your own
 computer, with Google replaced by a stand-in. They need Node.js 22.15 or newer, and refuse any database that is not on
 this computer.
+
+## Dish photos
+
+Dish photos live in `public/food`. Lists and search use the small copies in `public/food/small`, so after adding a photo run
+`node scripts/make-small-photos.mjs`. Phones keep photos for 30 days: give a changed photo a new file name.
 
 ## Foods a household never eats
 
