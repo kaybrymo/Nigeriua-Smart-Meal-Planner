@@ -12,7 +12,7 @@ const FEATURES = [
   { icon: CalendarDays, title: "A full week, planned in seconds", body: "Breakfast, lunch and dinner for every day, rotated across nine Nigerian cuisines so nobody gets bored." },
   { icon: ShoppingBasket, title: "A shopping list that writes itself", body: "Fill it from this week's meals, tap rice, garri or palm oil to add them, or paste a whole list at once." },
   { icon: Refrigerator, title: "Knows what's in your kitchen", body: "Tick an item bought and it moves to your kitchen. Run out? One tap puts it back on the list." },
-  { icon: ChefHat, title: "How do I cook this?", body: "Search any dish and follow the steps, with ingredients scaled to the size of your household." },
+  { icon: ChefHat, title: "How do I cook this?", body: "Search any dish and follow the steps, or watch a Nigerian cook make it on video without leaving the app." },
   { icon: BellRing, title: "Reminds you when to cook", body: "A gentle alert on your phone before each meal, so dinner is never a last-minute rush." },
   { icon: WifiOff, title: "Works without network", body: "Open the app and make changes offline. Everything saves when your data comes back." },
 ];
