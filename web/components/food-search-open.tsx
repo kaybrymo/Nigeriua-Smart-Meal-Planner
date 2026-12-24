@@ -6,7 +6,13 @@ import { cx } from "./ui";
 // Kept apart from the search window itself, which carries the recipe book: pages can show search
 // buttons without downloading it, and the window loads just after the page appears.
 export const FOOD_SEARCH_EVENT = "nsmp:food-search";
-export const openFoodSearch = (query = "") => window.dispatchEvent(new CustomEvent(FOOD_SEARCH_EVENT, { detail: query }));
+/** A tap made before the window had loaded, kept so the window opens as soon as it is ready instead of ignoring it. */
+let early: string | null = null;
+export const takeEarlySearch = () => { const q = early; early = null; return q; };
+export const openFoodSearch = (query = "") => {
+  // The window cancels the event to say it has it.
+  if (window.dispatchEvent(new CustomEvent(FOOD_SEARCH_EVENT, { detail: query, cancelable: true }))) early = query;
+};
 
 export const FoodSearchWindow = dynamic(() => import("./food-search").then((m) => m.FoodSearch), { ssr: false });
 

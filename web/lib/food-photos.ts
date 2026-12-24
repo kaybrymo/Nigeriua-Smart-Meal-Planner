@@ -92,6 +92,10 @@ export const FOOD_PHOTOS: Record<string, FoodPhoto> = {
   "isi ewu": { src: "/food/isi-ewu-0.webp", credit: "Aderiqueza", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File%3AIsi_ewu.jpg" },
 };
 
+/** The small copy of a photo (about 5 KB instead of 50), made by scripts/make-small-photos.mjs. */
+export const smallPhoto = (src: string) => src.replace("/food/", "/food/small/");
+export const SMALL_PHOTOS = [...new Set(Object.values(FOOD_PHOTOS).map((p) => smallPhoto(p.src)))];
+
 const KEYS = Object.keys(FOOD_PHOTOS).sort((a, b) => b.length - a.length);
 
 export function foodPhoto(name: string): FoodPhoto | null {

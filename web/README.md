@@ -35,6 +35,11 @@ the household never eats. They also run the real sign-in, sign-up and "Ask the c
 computer, with Google replaced by a stand-in. They need Node.js 22.15 or newer, and refuse any database that is not on
 this computer.
 
+## Dish photos
+
+Dish photos live in `public/food`. Lists and search use the small copies in `public/food/small`, so after adding a photo run
+`node scripts/make-small-photos.mjs`. Phones keep photos for 30 days: give a changed photo a new file name.
+
 ## Foods a household never eats
 
 `lib/avoid.ts` holds the one check used everywhere: plans, swaps, drinks, suggestions, the kitchen's starting stock and

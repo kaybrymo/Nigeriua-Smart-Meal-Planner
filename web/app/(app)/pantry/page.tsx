@@ -124,7 +124,7 @@ export default function PantryPage() {
                 {matches.map(({ meal, match }) => (
                   <li key={meal.id}>
                     <button onClick={() => setOpen({ mealName: meal.name })} className="flex w-full items-center gap-3 rounded-2xl p-1.5 text-left hover:bg-ivory">
-                      <MealThumb name={meal.name} className="h-12 w-12 shrink-0 rounded-xl" />
+                      <MealThumb small name={meal.name} className="h-12 w-12 shrink-0 rounded-xl" />
                       <span className={cx("order-last shrink-0 rounded-full px-2.5 py-1 text-xs font-bold", match.canCookNow ? "bg-lime-100 text-palm-800" : "bg-suya-50 text-suya-700")}>{match.matchPercentage}%</span>
                       <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{meal.name}</span><span className="block truncate text-xs text-ink-mute">{match.missingIngredients.length ? `Missing ${match.missingIngredients.slice(0, 2).join(", ")}` : "Ready to cook"}</span></span>
                     </button>

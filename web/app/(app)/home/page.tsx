@@ -179,7 +179,7 @@ export default function HomePage() {
               {cookNow.slice(0, 4).map(({ meal, match }) => (
                 <li key={meal.id}>
                   <button onClick={() => setOpen({ mealName: meal.name })} className="card flex w-full items-center gap-3 p-2.5 pr-4 text-left transition hover:bg-palm-50">
-                    <MealThumb name={meal.name} className="h-14 w-14 shrink-0 rounded-2xl" />
+                    <MealThumb small name={meal.name} className="h-14 w-14 shrink-0 rounded-2xl" />
                     <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{meal.name}</span><span className="block truncate text-xs text-ink-mute">{match.missingIngredients.length ? `Missing ${match.missingIngredients.slice(0, 2).join(", ")}` : "Everything is in your kitchen"}</span></span>
                     <span className="shrink-0 rounded-full bg-lime-100 px-2.5 py-1 text-xs font-bold text-palm-800">{match.matchPercentage}%</span>
                   </button>
@@ -198,7 +198,7 @@ export default function HomePage() {
               {tomorrow.map((s) => (
                 <li key={s.id}>
                   <button onClick={() => setOpen({ mealName: s.mealName, slot: s })} className="card flex w-full items-center gap-3 p-2.5 pr-4 text-left transition hover:bg-palm-50">
-                    <MealThumb name={s.mealName} className="h-14 w-14 shrink-0 rounded-2xl" />
+                    <MealThumb small name={s.mealName} className="h-14 w-14 shrink-0 rounded-2xl" />
                     <span className="min-w-0 flex-1"><span className="eyebrow block">{PERIOD_STYLE[s.mealPeriod]?.label}</span><span className="block truncate text-sm font-semibold">{s.mealName}</span></span>
                   </button>
                 </li>

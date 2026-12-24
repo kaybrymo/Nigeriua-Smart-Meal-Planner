@@ -3,7 +3,7 @@ import { Check, CircleSlash, CupSoda, Lock, RefreshCw, UtensilsCrossed } from "l
 import Link from "next/link";
 import { useState } from "react";
 import { inWords } from "@/lib/avoid";
-import { foodPhoto } from "@/lib/food-photos";
+import { foodPhoto, smallPhoto } from "@/lib/food-photos";
 import type { MealSlot } from "@/lib/types";
 import type { Held } from "./store";
 import { cx, PERIOD_STYLE, Spinner } from "./ui";
@@ -11,12 +11,14 @@ import { cx, PERIOD_STYLE, Spinner } from "./ui";
 export const PERIOD_ORDER = ["BREAKFAST", "LUNCH", "DINNER", "DRINK"];
 export const todayIndex = () => (new Date().getDay() + 6) % 7;
 
-export function MealThumb({ name, drink = false, className }: { name: string; drink?: boolean; className?: string }) {
+/** A dish's photo. `small` is for list rows. A big photo shows its small copy at once and sharpens when the rest arrives. */
+export function MealThumb({ name, drink = false, small = false, className }: { name: string; drink?: boolean; small?: boolean; className?: string }) {
   const src = foodPhoto(name)?.src ?? null;
   const [failed, setFailed] = useState(false);
   if (src && !failed) {
+    const little = smallPhoto(src);
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} className={cx("bg-sand object-cover", className)} />;
+    return <img src={small ? little : src} alt="" loading={small ? "eager" : "lazy"} decoding="async" onError={() => setFailed(true)} style={small ? undefined : { backgroundImage: `url("${little}")` }} className={cx("bg-sand bg-cover bg-center object-cover", className)} />;
   }
   const Icon = drink ? CupSoda : UtensilsCrossed;
   return <span aria-hidden className={cx("grid place-items-center bg-palm-100 text-palm-600", className)}><Icon size={20} /></span>;
@@ -53,7 +55,7 @@ export function MealRow({ slot, onOpen, onSwap, swapping }: { slot: MealSlot; on
   return (
     <div className={cx("card flex items-center gap-3 p-2.5 pr-3", slot.isCompleted && "bg-palm-50")}>
       <button onClick={() => onOpen(slot)} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl text-left">
-        <MealThumb name={slot.mealName} drink={slot.mealPeriod === "DRINK"} className="h-16 w-16 shrink-0 rounded-2xl" />
+        <MealThumb small name={slot.mealName} drink={slot.mealPeriod === "DRINK"} className="h-16 w-16 shrink-0 rounded-2xl" />
         <span className="min-w-0">
           <span className="eyebrow flex items-center gap-1.5">{p.label}{slot.isLocked && <Lock size={10} aria-label="Locked" />}</span>
           <span className={cx("mt-0.5 block text-[15px] font-semibold leading-snug", slot.isCompleted && "text-ink-mute line-through decoration-palm-400/60")}>{slot.mealName}</span>

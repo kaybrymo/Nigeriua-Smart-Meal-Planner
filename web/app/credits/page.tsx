@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Logo, PageHeader } from "@/components/ui";
-import { FOOD_PHOTOS } from "@/lib/food-photos";
+import { FOOD_PHOTOS, smallPhoto } from "@/lib/food-photos";
 
 export const metadata: Metadata = { title: "Photo credits" };
 
@@ -15,7 +15,7 @@ export default function CreditsPage() {
         {photos.map((p) => (
           <li key={p.src} className="card flex items-center gap-3 p-2.5 pr-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={p.src} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-2xl object-cover" />
+            <img src={smallPhoto(p.src)} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-2xl object-cover" />
             <div className="min-w-0 text-sm">
               <p className="truncate font-semibold">{p.credit}</p>
               <p className="text-xs text-ink-mute">{p.license || "See source for licence"}</p>

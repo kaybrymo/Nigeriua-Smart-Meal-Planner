@@ -3,6 +3,7 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LOCAL, loadQueue, loadSaved, replay, save, saveQueue, type QueuedChange } from "@/lib/offline";
 import { avoidFrom, slotConflicts } from "@/lib/avoid";
+import { SMALL_PHOTOS } from "@/lib/food-photos";
 import type { AppState, Catalog, MealSlot } from "@/lib/types";
 
 type Toast = { id: number; kind: "ok" | "error"; text: string };
@@ -223,6 +224,14 @@ export function AppProvider({ initialState, initialCatalog, children }: { initia
       const reg = await navigator.serviceWorker.ready;
       reg.active?.postMessage({ type: "warm", urls: ["/home", "/plan", "/pantry", "/shopping", "/explore", "/history", "/tv", "/notifications", "/profile"] });
     }).catch(() => { /* the app still works online without it */ });
+  }, []);
+
+  // The small dish pictures (about 0.4 MB in all) are fetched quietly once the screen is up, so they are there when scrolling or searching.
+  useEffect(() => {
+    const line = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (line?.saveData) return;
+    const timer = setTimeout(() => { for (const src of SMALL_PHOTOS) fetch(src, { priority: "low" } as RequestInit).catch(() => { /* it loads when it is shown */ }); }, 2500);
+    return () => clearTimeout(timer);
   }, []);
 
   // A planned dish with something the household never eats is held back from every screen until it is replaced.
