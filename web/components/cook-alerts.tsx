@@ -2,6 +2,7 @@
 import { BellRing, BellOff, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ALERT_PERIODS, alertMessage, alertTag, DEFAULT_ALERT_TIMES, duePeriods, localNow, PERIOD_WORD, type AlertTimes } from "@/lib/cook-alerts";
+import { isInstalled, isIPhoneOrIPad } from "@/lib/install";
 import { useApp } from "./store";
 import { cx, Field, Spinner } from "./ui";
 
@@ -18,7 +19,8 @@ async function permission(): Promise<NotificationPermission | "unsupported"> {
     return Notification.permission;
   }
 }
-const iPhoneNotInstalled = () => typeof window !== "undefined" && /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.matchMedia("(display-mode: standalone)").matches;
+/** iPhones and iPads only allow notifications for apps on the Home Screen, so a browser tab there never asks. */
+const mustInstallFirst = () => isIPhoneOrIPad() && !isInstalled();
 
 function keyBytes(base64: string): Uint8Array<ArrayBuffer> {
   const pad = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -28,8 +30,9 @@ function keyBytes(base64: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** Asks the phone for permission and, when the site can push, signs this phone up for alerts while the app is closed. */
+/** Only called from a tap. Asks the phone for permission and, when the site can push, signs this phone up for alerts while the app is closed. */
 async function enableOnThisPhone(pushKey: string | null): Promise<{ ok: boolean; perm?: NotificationPermission; sub?: PushSubscriptionJSON; error?: string }> {
+  if (mustInstallFirst()) return { ok: false, error: "Add the app to your Home Screen first, then turn alerts on from there." };
   if (!supported()) return { ok: false, error: "This browser can't show notifications." };
   const perm = await Notification.requestPermission();
   if (perm !== "granted") return { ok: false, perm, error: "Notifications are blocked. Allow them for this site in your phone's browser settings, then try again." };
@@ -52,7 +55,8 @@ export function CookAlertsCard() {
   const [working, setWorking] = useState(false);
   // Checked after the page loads: the server cannot know the phone, and the first draw must match the server's.
   const [needsHomeScreen, setNeedsHomeScreen] = useState(false);
-  useEffect(() => { void permission().then(setPerm); setNeedsHomeScreen(iPhoneNotInstalled()); }, []);
+  const [apple, setApple] = useState(false);
+  useEffect(() => { void permission().then(setPerm); setNeedsHomeScreen(mustInstallFirst()); setApple(isIPhoneOrIPad()); }, []);
   useEffect(() => { setTimes(ca.times); }, [ca.times]);
 
   const save = (enabled: boolean, success: string) => act("saveCookAlerts", { enabled, times, timeZone: browserZone() }, { success });
@@ -102,12 +106,12 @@ export function CookAlertsCard() {
       </div>
       <p className="text-xs text-ink-mute">Clear a time to skip that meal. Defaults: {ALERT_PERIODS.map((p) => `${PERIOD_WORD[p]} ${DEFAULT_ALERT_TIMES[p]}`).join(", ")}.</p>
       {perm === "denied" && <p role="alert" className="rounded-xl bg-danger-soft px-4 py-2.5 text-sm text-danger">Notifications are blocked for this site. Allow them in your browser&apos;s site settings, then turn alerts on again.</p>}
-      {perm === "unsupported" && <p className="rounded-xl bg-sand px-4 py-2.5 text-sm text-ink-soft">This browser can&apos;t show notifications. Try Chrome on Android.</p>}
-      {needsHomeScreen && <p className="rounded-xl bg-sand px-4 py-2.5 text-sm text-ink-soft">On iPhone, first add the app to your Home Screen (Share → Add to Home Screen) and open it from there.</p>}
+      {perm === "unsupported" && !needsHomeScreen && <p className="rounded-xl bg-sand px-4 py-2.5 text-sm text-ink-soft">{apple ? "Alerts need iOS 16.4 or newer. Update your phone in Settings, then open the app again." : "This browser can't show notifications. Try Chrome on Android."}</p>}
+      {needsHomeScreen && <p className="rounded-xl bg-sand px-4 py-2.5 text-sm text-ink-soft">On iPhone and iPad, first add the app to your Home Screen (Share → Add to Home Screen), then open it from there to turn alerts on.</p>}
       {ca.enabled && !ca.pushKey && <p className="rounded-xl bg-sand px-4 py-2.5 text-sm text-ink-soft">For now, alerts show while the app is open on this phone. Alerts with the app closed need the site owner to finish setting them up.</p>}
       <div className="flex flex-wrap gap-2">
         {!ca.enabled || perm !== "granted" ? (
-          <button onClick={turnOn} disabled={working || !!busy || !online || perm === "unsupported"} className="btn-primary">{working ? <Spinner /> : <BellRing size={16} />} Turn on alerts</button>
+          <button onClick={turnOn} disabled={working || !!busy || !online || needsHomeScreen || perm === "unsupported"} className="btn-primary">{working ? <Spinner /> : <BellRing size={16} />} Turn on alerts</button>
         ) : (
           <>
             <button onClick={() => save(true, "Alert times saved.")} disabled={!!busy || !changed} className="btn-primary">Save times</button>
