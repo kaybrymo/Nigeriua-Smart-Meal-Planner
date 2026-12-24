@@ -7,7 +7,7 @@ and stores everything in Postgres (Neon) behind real email-and-password accounts
 
 - Next.js 15 (App Router) and TypeScript, styled with Tailwind CSS
 - Neon Postgres through `pg`
-- Sessions: bcrypt password hashes and a signed, httpOnly cookie
+- Sessions: bcrypt password hashes and a signed, httpOnly cookie; changing the password signs out every other device
 
 ## Run locally
 
@@ -47,6 +47,8 @@ the category `FOOD`. When nothing fits, a meal is left empty and the app says wh
 | `AUTH_SECRET` | yes | 32+ random characters used to sign login sessions |
 | `GEMINI_API_KEY` | no | Shared key for "Ask the chef". Users can also connect their own key; built-in guidance is used without either |
 | `GEMINI_MODEL` | no | Overrides the Gemini model name |
+| `SIGNUPS_PER_HOUR`, `SIGNUPS_PER_DAY` | no | New accounts allowed from one network each hour (10) and each 24 hours (30). Raise them for an event where many people sign up on one Wi-Fi |
+| `REQUESTS_PER_MINUTE`, `CHANGES_PER_DAY` | no | Requests allowed per user each minute (120, reading and saving counted apart) and changes each 24 hours (3000) |
 | `CHEF_PER_MINUTE`, `CHEF_PER_DAY` | no | Chef questions allowed per user each minute (5) and each 24 hours (20). Trying to connect a key has the same limits, counted apart |
 | `CHEF_SHARED_PER_DAY` | no | Calls allowed on the shared key each 24 hours, for everyone together (300) |
 

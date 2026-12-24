@@ -1,11 +1,8 @@
 import "server-only";
 import { tx } from "../db";
+import { limit } from "./limits";
 
-/** A whole number from an environment variable, or the default when it is missing or not a number. 0 switches the calls off. */
-const limit = (name: string, dflt: number): number => {
-  const v = process.env[name]?.trim();
-  return v && /^\d+$/.test(v) ? Number(v) : dflt;
-};
+/** 0 switches the calls off. */
 export const chefLimits = () => ({
   perMinute: limit("CHEF_PER_MINUTE", 5),
   perDay: limit("CHEF_PER_DAY", 20),

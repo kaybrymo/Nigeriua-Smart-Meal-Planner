@@ -1,6 +1,6 @@
 import "server-only";
 import { insertMany, newId, tx, type Db } from "../db";
-import { hashPassword, passwordProblem, verifyPassword } from "../auth";
+import { createSession, hashPassword, passwordProblem, verifyPassword } from "../auth";
 import { avoidFrom, avoidOf, cleanFoods, foundIn, inWords, slotConflicts, type Avoid } from "../avoid";
 import { CUISINES, DEFAULT_PANTRY_ITEMS } from "../data/seed";
 import { alternativeDrink, fillPositions, findAlternativeMeal, generateWeekPlan, type NewSlot, type PlanInput } from "../engine/recommendation";
@@ -370,7 +370,9 @@ export const handlers: Record<string, Handler> = {
     if (problem) fail(problem);
     const row = await c.d.one<{ passwordHash: string }>("SELECT password_hash FROM users WHERE id = $1", [c.user.id]);
     if (!row || !(await verifyPassword(current, row.passwordHash))) fail("Your current password is incorrect.");
-    await c.d.run("UPDATE users SET password_hash = $2 WHERE id = $1", [c.user.id, await hashPassword(next)]);
+    const now = await c.d.one<{ sessionVersion: number }>("UPDATE users SET password_hash = $2, session_version = session_version + 1 WHERE id = $1 RETURNING session_version", [c.user.id, await hashPassword(next)]);
+    // Every other device is signed out; this one stays in with a new login.
+    await createSession(c.user.id, now!.sessionVersion);
   },
 
   async setGeminiKey(c, p) {

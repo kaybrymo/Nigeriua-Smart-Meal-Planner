@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default async function OnboardingPage() {
   const user = await currentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/api/signed-out");
   if (user.onboarded) redirect("/home");
   const d = await db();
   const { meals, soups, swallows } = await loadCatalog(d);
