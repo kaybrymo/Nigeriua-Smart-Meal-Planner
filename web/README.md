@@ -20,6 +20,15 @@ npm run dev
 The tables and the food catalog are created automatically the first time the app connects to an empty database.
 The first account to sign up becomes the administrator.
 
+## Tests
+
+```bash
+TEST_DATABASE_URL=postgresql://user:password@localhost:5432/test npm test
+```
+
+The tests call the real "Ask the chef" route against a Postgres on your own computer, with Google replaced by a stand-in.
+They need Node.js 22.15 or newer, and refuse any database that is not on this computer.
+
 ## Environment variables
 
 | Name | Required | Purpose |
@@ -28,6 +37,8 @@ The first account to sign up becomes the administrator.
 | `AUTH_SECRET` | yes | 32+ random characters used to sign login sessions |
 | `GEMINI_API_KEY` | no | Shared key for "Ask the chef". Users can also connect their own key; built-in guidance is used without either |
 | `GEMINI_MODEL` | no | Overrides the Gemini model name |
+| `CHEF_PER_MINUTE`, `CHEF_PER_DAY` | no | Chef questions allowed per user each minute (5) and each 24 hours (20). Trying to connect a key has the same limits, counted apart |
+| `CHEF_SHARED_PER_DAY` | no | Calls allowed on the shared key each 24 hours, for everyone together (300) |
 
 ## Layout
 
