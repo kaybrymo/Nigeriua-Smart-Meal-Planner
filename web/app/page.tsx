@@ -98,7 +98,10 @@ export default function Landing() {
 
       <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-edge/70 px-5 py-6 text-xs text-ink-mute sm:px-8">
         <span>© {new Date().getFullYear()} Nigerian Smart Meal Planner · MIT licence</span>
-        <a href={GITHUB_URL} className="hover:text-ink" target="_blank" rel="noreferrer">Source code</a>
+        <span className="flex gap-4">
+          <Link href="/credits" className="hover:text-ink">Photo credits</Link>
+          <a href={GITHUB_URL} className="hover:text-ink" target="_blank" rel="noreferrer">Source code</a>
+        </span>
       </footer>
     </div>
   );

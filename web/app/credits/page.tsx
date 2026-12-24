@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/ui";
+import Link from "next/link";
+import { Logo, PageHeader } from "@/components/ui";
 import { FOOD_PHOTOS } from "@/lib/food-photos";
 
 export const metadata: Metadata = { title: "Photo credits" };
@@ -7,7 +8,8 @@ export const metadata: Metadata = { title: "Photo credits" };
 export default function CreditsPage() {
   const photos = [...new Map(Object.values(FOOD_PHOTOS).map((p) => [p.src, p])).values()];
   return (
-    <>
+    <div className="mx-auto max-w-6xl px-5 py-6 sm:px-8">
+      <Link href="/" className="mb-8 inline-block" aria-label="Smart Meal Planner home"><Logo /></Link>
       <PageHeader eyebrow="About" title="Photo credits" description="The food photos in this app come from Wikimedia Commons and are used under the licences below. Some are cropped to fit. Thank you to the photographers." />
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {photos.map((p) => (
@@ -22,6 +24,6 @@ export default function CreditsPage() {
           </li>
         ))}
       </ul>
-    </>
+    </div>
   );
 }

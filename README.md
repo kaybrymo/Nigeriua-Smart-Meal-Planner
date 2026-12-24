@@ -69,4 +69,8 @@ Pidgin. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
 
 ## Licence
 
-[MIT](LICENSE). Use it, change it, share it.
+The code is [MIT](LICENSE): use it, change it, share it.
+
+The food photos in `web/public/food` are **not** covered by the MIT licence. They come from Wikimedia Commons under
+their own Creative Commons licences; photographers, licences and sources are listed in
+[`web/lib/food-photos.ts`](web/lib/food-photos.ts) and on the app's `/credits` page.

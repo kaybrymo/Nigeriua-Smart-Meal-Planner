@@ -21,6 +21,7 @@ export async function middleware(req: NextRequest) {
   const isPublic = PUBLIC.includes(pathname);
   // Signed-out visitors see the landing page at "/"; signed-in people go straight to their week.
   if (pathname === "/") return authed ? NextResponse.redirect(new URL("/home", req.url)) : NextResponse.next();
+  if (pathname === "/credits") return NextResponse.next(); // the photo licences ask for credits anyone can read
   if (!authed && !isPublic) {
     const url = new URL("/login", req.url);
     if (pathname !== "/home") url.searchParams.set("next", pathname + search);

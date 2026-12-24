@@ -134,7 +134,7 @@ export default function HomePage() {
             <span className="flex items-center justify-between"><span className="grid h-10 w-10 place-items-center rounded-2xl bg-palm-700 text-lime-300"><ChefHat size={18} /></span><ArrowUpRight size={18} className="transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" /></span>
             <span className="mt-6 block">
               <span className="block text-[17px] font-bold leading-tight">Cook from your kitchen</span>
-              <span className="mt-1 block text-xs font-medium text-palm-800/80">{cookNow.length ? `${cookNow.length} dish${cookNow.length === 1 ? "" : "es"} ready with what you have` : "Tick what you have at home"}</span>
+              <span className="mt-1 block text-xs font-medium text-palm-900/80">{cookNow.length ? `${cookNow.length} dish${cookNow.length === 1 ? "" : "es"} ready with what you have` : "Tick what you have at home"}</span>
             </span>
           </Link>
           <Link href="/shopping" className="card group flex flex-col justify-between rounded-[28px] p-5 transition hover:-translate-y-0.5">

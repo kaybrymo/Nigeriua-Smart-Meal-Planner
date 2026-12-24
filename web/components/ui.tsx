@@ -26,15 +26,19 @@ export function Modal({ open, onClose, title, subtitle, children, footer, wide =
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // Kept in a ref: most callers pass a new onClose on every render, and re-running the effect below for that
+  // would pull the focus out of whatever box the person is typing in.
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; }, [onClose]);
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close.current(); };
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; prev?.focus?.(); };
-  }, [open, onClose]);
+  }, [open]);
   // Rendered at the end of <body>: a frosted (backdrop-filter) ancestor would otherwise trap the fixed overlay inside it.
   if (!open || typeof document === "undefined") return null;
   return createPortal(
