@@ -1,4 +1,6 @@
 // Converted from the Android app (SeedData.kt). Catalog seed data for the database.
+import { REGIONAL_DISHES, REGIONAL_SOUPS } from "./regional";
+
 export const CUISINES = [
         "Popular across Nigeria",
         "Yoruba",
@@ -212,7 +214,9 @@ export const SOUPS = [
             regionCuisine: "Efik/Ibibio",
             description: "Efik palm-fruit soup flavoured with aromatic atama leaves.",
             ingredients: "Atama leaves, Palm fruit concentrate, Periwinkles, Dry fish, Stockfish, Crayfish, Pepper"
-        }
+        },
+        // The recipe is looked up by name, so it is not part of the catalogue row.
+        ...REGIONAL_SOUPS.map(({ name, regionCuisine, description, ingredients }) => ({ name, regionCuisine, description, ingredients }))
     ];
 
 export const SWALLOWS = [
@@ -1075,7 +1079,11 @@ export const MEALS = [
             associatedCuisines: "Urhobo/Isoko",
             defaultProtein: "Goat Meat",
             ingredients: "Yam tubers, Goat meat, Lemongrass, Pepper soup spice, Fresh pepper, Onions"
-        }
+        },
+        ...REGIONAL_DISHES.map((d) => ({
+            name: d.name, category: d.category, description: d.description, mealPeriods: d.mealPeriods, associatedCuisines: d.associatedCuisines,
+            defaultProtein: d.defaultProtein, defaultSoup: d.defaultSoup, defaultSwallow: d.defaultSwallow, ingredients: d.ingredients
+        }))
     ];
 
 export const STARTER_PREFERENCES = [

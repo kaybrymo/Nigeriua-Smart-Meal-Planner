@@ -81,8 +81,12 @@ export const FOOD_PHOTOS: Record<string, FoodPhoto> = {
 
 const KEYS = Object.keys(FOOD_PHOTOS).sort((a, b) => b.length - a.length);
 
+/** Dishes whose name holds a key above but which look different: banga rice is not banga soup. */
+const NO_PHOTO = ["banga rice"];
+
 export function foodPhoto(name: string): FoodPhoto | null {
   const lower = name.toLowerCase();
+  if (NO_PHOTO.includes(lower)) return null;
   const key = KEYS.find((k) => lower.includes(k));
   return key ? FOOD_PHOTOS[key] : null;
 }

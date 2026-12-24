@@ -21,7 +21,8 @@ export function loadCatalog(d: Db): Promise<Catalog> {
   return value;
 }
 
-async function readCatalog(d: Db): Promise<Catalog> {
+/** The catalogue straight from the database, for work inside a transaction. */
+export async function readCatalog(d: Db): Promise<Catalog> {
   const [meals, soups, swallows, proteins, pepperSoups, drinks] = await Promise.all([
     d.q("SELECT * FROM meals ORDER BY category, name"),
     d.q("SELECT * FROM soups ORDER BY name"),
@@ -65,7 +66,7 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
     d.q("SELECT id, category, item_name, level FROM user_preferences WHERE user_id = $1", [user.id]),
     d.q("SELECT id, item_name, reason, is_temporary_unavailable, created_at FROM meal_exclusions WHERE user_id = $1 ORDER BY created_at DESC", [user.id]),
     d.one<WeeklyPlan>("SELECT id, title, start_date, is_active, created_at FROM weekly_plans WHERE user_id = $1 AND is_active ORDER BY created_at DESC LIMIT 1", [user.id]),
-    d.q("SELECT id, name, category, quantity, is_available, created_at FROM pantry_items WHERE user_id = $1 ORDER BY category, name", [user.id]),
+    d.q("SELECT id, name, category, quantity, is_available, created_at, test_stock FROM pantry_items WHERE user_id = $1 ORDER BY category, name", [user.id]),
     d.q("SELECT * FROM meal_history WHERE user_id = $1 ORDER BY created_at DESC LIMIT 150", [user.id]),
     d.q("SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 80", [user.id]),
     d.q<Omit<Order, "items">>(`SELECT * FROM shopping_requests WHERE user_id = $1 ORDER BY created_at DESC, id LIMIT 60`, [user.id]),

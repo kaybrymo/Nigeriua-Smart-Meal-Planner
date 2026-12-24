@@ -218,6 +218,7 @@ CREATE TABLE IF NOT EXISTS vendor_riders (
 );
 CREATE INDEX IF NOT EXISTS vendor_riders_vendor_idx ON vendor_riders (vendor_id);
 ALTER TABLE shopping_requests ADD COLUMN IF NOT EXISTS rider_id text;
+ALTER TABLE pantry_items ADD COLUMN IF NOT EXISTS test_stock text;
 
 -- Cooking alerts: a phone notification at the time chosen for each meal.
 CREATE TABLE IF NOT EXISTS cook_alert_settings (

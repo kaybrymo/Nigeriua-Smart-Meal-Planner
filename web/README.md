@@ -20,6 +20,10 @@ npm run dev
 The tables and the food catalog are created automatically the first time the app connects to an empty database.
 The first account to sign up becomes the administrator.
 
+Administrators have a **Dish check** page (`/admin/dishes`) that lists every active dish with its photo, recipe and
+ingredients. "Stock everything (testing)" puts every catalogue ingredient in your own kitchen; "Undo test stock" takes
+only those items out again.
+
 ## Tests
 
 ```bash

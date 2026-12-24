@@ -10,7 +10,8 @@ import { findFood, kitchenQuantity, pantryCategory } from "../foodstuff";
 import { DAY_NAMES, RIDER_VEHICLES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type Preference, type SessionUser, type ShoppingItem, type Vendor } from "../types";
 import { claimKeyCheck } from "./chef-limit";
 import { askGemini, encryptSecret } from "./gemini";
-import { isDemoTester, loadCatalog, resolveVendor } from "./state";
+import { isDemoTester, loadCatalog, readCatalog, resolveVendor } from "./state";
+import { catalogueIngredients, testStock } from "../test-kitchen";
 import { ALERT_PERIODS, isTime, localNow, alertMessage, alertTag, PERIOD_WORD } from "../cook-alerts";
 import { pushToUser, todaysSlot } from "./cook-alerts";
 import { MARKET_ACTIONS, MARKET_OFF_MESSAGE, MARKET_SETTING, marketEnabled } from "./features";
@@ -135,12 +136,16 @@ async function addToList(c: Ctx, planId: string, items: NewEntry[], isCustom = t
 /** Puts items in the kitchen. Something already there is marked in stock again instead of added a second time. */
 async function addToKitchen(c: Ctx, items: NewEntry[]): Promise<void> {
   if (!items.length) return;
-  const have = await c.d.q<{ id: string; name: string; isAvailable: boolean }>("SELECT id, name, is_available FROM pantry_items WHERE user_id = $1", [c.user.id]);
+  const have = await c.d.q<{ id: string; name: string; isAvailable: boolean; testStock?: string | null }>("SELECT id, name, is_available, test_stock FROM pantry_items WHERE user_id = $1", [c.user.id]);
   const rows: unknown[][] = [];
   for (const it of items) {
     if (have.some((x) => x.id === it.id)) continue;
     const same = findFood(it.name, have, (x) => x.name);
-    if (same) { if (!same.isAvailable) { await c.d.run("UPDATE pantry_items SET is_available = true WHERE id = $1", [same.id]); same.isAvailable = true; } continue; }
+    if (same) {
+      // Something really bought is no longer a test item, so undoing the test kitchen leaves it alone.
+      if (!same.isAvailable || same.testStock) { await c.d.run("UPDATE pantry_items SET is_available = true, test_stock = NULL WHERE id = $1", [same.id]); same.isAvailable = true; same.testStock = null; }
+      continue;
+    }
     rows.push([it.id, c.user.id, it.name, it.category || pantryCategory(it.name), it.quantity || "In Stock"]);
     have.push({ id: it.id, name: it.name, isAvailable: true });
   }
@@ -799,6 +804,26 @@ export const handlers: Record<string, Handler> = {
     requireAdmin(c);
     const kind = oneOf(p, "kind", Object.keys(CATALOG) as (keyof typeof CATALOG)[]);
     await c.d.run(`UPDATE ${CATALOG[kind].table} SET is_active = NOT is_active WHERE id = $1`, [str(p, "id")]);
+  },
+  /**
+   * Test kitchen: puts every ingredient in the catalogue into this administrator's own kitchen, marked so it can be undone.
+   * Food already there is left as it is; food marked finished is put back in stock until the undo.
+   */
+  async stockTestKitchen(c) {
+    requireAdmin(c);
+    await c.d.one("SELECT id FROM users WHERE id = $1 FOR UPDATE", [c.user.id]); // two taps at once must not add everything twice
+    const have = await c.d.q<{ id: string; name: string; isAvailable: boolean }>("SELECT id, name, is_available FROM pantry_items WHERE user_id = $1", [c.user.id]);
+    const { add, restock } = testStock(catalogueIngredients(await readCatalog(c.d)), have);
+    if (restock.length) await c.d.run("UPDATE pantry_items SET is_available = true, test_stock = COALESCE(test_stock, 'RESTOCKED') WHERE user_id = $1 AND id = ANY($2)", [c.user.id, restock]);
+    await insertMany(c.d, "pantry_items", ["id", "user_id", "name", "category", "quantity", "test_stock"],
+      add.map((name) => [newId(), c.user.id, name, pantryCategory(name), "In Stock", "ADDED"]));
+    return { added: add.length, restocked: restock.length };
+  },
+  async undoTestKitchen(c) {
+    requireAdmin(c);
+    const removed = await c.d.run("DELETE FROM pantry_items WHERE user_id = $1 AND test_stock = 'ADDED'", [c.user.id]);
+    await c.d.run("UPDATE pantry_items SET is_available = false, test_stock = NULL WHERE user_id = $1 AND test_stock = 'RESTOCKED'", [c.user.id]);
+    return { removed };
   },
   async setVendorStatus(c, p) {
     requireAdmin(c);

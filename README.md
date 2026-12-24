@@ -17,7 +17,7 @@ shopping list, keeps track of what's in your kitchen and reminds you when it's t
 ## What it does
 
 - **A week of meals in seconds.** Breakfast, lunch and dinner for every day, rotated across nine Nigerian cuisines
-  (Yoruba, Igbo, Hausa, Efik, Edo and more) and 60+ dishes, shaped by what is already in your kitchen.
+  (Yoruba, Igbo, Hausa, Efik, Edo and more) and 99 dishes, shaped by what is already in your kitchen.
 - **A shopping list that writes itself.** Fill it from this week's meals, tap common items (rice, garri, palm oil…), or
   paste a whole list like `rice, beans, 2 onions, palm oil`. Prices are estimated in naira.
 - **Kitchen inventory.** Tick an item bought and it moves to your kitchen. Finished? One tap puts it back on the list.
