@@ -1,5 +1,5 @@
 "use client";
-import { CloudOff, RefreshCw, Wallet, Search, Sparkles, Bell, BookOpen, CalendarDays, ChefHat, History, Home, LogOut, Menu, Refrigerator, Settings2, ShieldCheck, ShoppingBasket, Store, Truck, Tv, UserRound, X } from "lucide-react";
+import { CloudOff, RefreshCw, Search, Sparkles, Bell, BookOpen, CalendarDays, ChefHat, History, Home, LogOut, Menu, Refrigerator, Settings2, ShieldCheck, ShoppingBasket, Store, Truck, Tv, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -28,7 +28,7 @@ const MARKET: Item[] = [
   { href: "/vendor", label: "Vendor dashboard", icon: ChefHat },
 ];
 /** Pages that belong to the market. While the administrator has the market switched off they send people to Today. */
-export const MARKET_PATHS = ["/marketplace", "/orders", "/vendor", "/wallet"];
+export const MARKET_PATHS = ["/marketplace", "/orders", "/vendor"];
 const isMarketPath = (path: string) => MARKET_PATHS.some((p) => path === p || path.startsWith(p + "/"));
 
 // Bottom bar on phones: two links, the kitchen as the centre action, two links.
@@ -67,7 +67,6 @@ function NavBody({ onNavigate }: { onNavigate?: () => void }) {
       {group("Discover", DISCOVER)}
       {state.features.market && group("Market", MARKET, { "/orders": openOrders, "/vendor": vendorPending })}
       {group("Account", [
-        ...(state.features.market ? [{ href: "/wallet", label: "Wallet & rewards", icon: Wallet }] : []),
         { href: "/notifications", label: "Notifications", icon: Bell },
         { href: "/profile", label: "Profile & preferences", icon: UserRound },
         ...(state.user.role === "admin" ? [{ href: "/admin", label: "Admin", icon: ShieldCheck }, { href: "/admin/config", label: "System status", icon: Settings2 }] : []),

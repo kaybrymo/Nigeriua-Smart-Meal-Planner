@@ -20,6 +20,15 @@ npm run dev
 The tables and the food catalog are created automatically the first time the app connects to an empty database.
 The first account to sign up becomes the administrator.
 
+## Tests
+
+```bash
+TEST_DATABASE_URL=postgresql://user:password@localhost:5432/test npm test
+```
+
+The tests run the real code against a Postgres on your own computer. They need Node.js 22.15 or newer, and refuse any
+database that is not on this computer.
+
 ## Environment variables
 
 | Name | Required | Purpose |

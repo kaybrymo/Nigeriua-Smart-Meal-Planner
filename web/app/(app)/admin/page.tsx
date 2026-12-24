@@ -3,7 +3,6 @@ import { Pencil, Plus, RotateCcw, ShieldCheck, Store, Users } from "lucide-react
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useApp } from "@/components/store";
-import { AdminWithdrawals } from "@/components/withdrawals";
 import { cx, Empty, Field, Modal, PageHeader, Spinner, Stat, When } from "@/components/ui";
 
 type FieldDef = { key: string; label: string; long?: boolean; hint?: string };
@@ -23,7 +22,7 @@ const KINDS: Record<string, { label: string; list: "meals" | "soups" | "swallows
 export default function AdminPage() {
   const { state, catalog, act, busy, setActingVendor } = useApp();
   const router = useRouter();
-  const [tab, setTab] = useState<"Catalog" | "Vendors" | "Users" | "Withdrawals">("Catalog");
+  const [tab, setTab] = useState<"Catalog" | "Vendors" | "Users">("Catalog");
   const [kind, setKind] = useState("meal");
   const [q, setQ] = useState("");
   const [edit, setEdit] = useState<Record<string, unknown> | null>(null);
@@ -39,10 +38,10 @@ export default function AdminPage() {
   return (
     <>
       <PageHeader eyebrow="Administration" title="Admin dashboard" description={market ? "Manage the shared food catalog, marketplace vendors and user accounts." : "Manage the shared food catalog and user accounts."} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-7">
-        {market && <><Stat label="Commission earned" value={`₦${(a.earnings.commissionKobo / 100).toLocaleString("en-NG")}`} tone="gold" /><Stat label="Commission, last 30 days" value={`₦${(a.earnings.last30CommissionKobo / 100).toLocaleString("en-NG")}`} tone="gold" /></>}<Stat label="Users" value={a.stats.users} icon={<Users size={20} />} /><Stat label="Households" value={a.stats.households} tone="ink" /><Stat label="Weekly plans" value={a.stats.plans} tone="gold" />{market && <><Stat label="Orders" value={a.stats.orders} tone="suya" /><Stat label="Vendors" value={a.stats.vendors} icon={<Store size={20} />} /></>}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat label="Users" value={a.stats.users} icon={<Users size={20} />} /><Stat label="Households" value={a.stats.households} tone="ink" /><Stat label="Weekly plans" value={a.stats.plans} tone="gold" />{market && <><Stat label="Orders" value={a.stats.orders} tone="suya" /><Stat label="Vendors" value={a.stats.vendors} icon={<Store size={20} />} /></>}
       </div>
-      <div role="tablist" className="glass my-6 flex gap-1 rounded-full p-1 sm:w-fit">{(market ? (["Catalog", "Vendors", "Users", "Withdrawals"] as const) : (["Catalog", "Users"] as const)).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("min-h-9 flex-1 rounded-full px-5 py-2 text-sm font-semibold transition", tab === t ? "bg-surface text-ink shadow-sm" : "text-ink-mute hover:text-ink")}>{t}{t === "Withdrawals" && a.withdrawals.some((w) => w.status === "PENDING_APPROVAL") && <span className="ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-suya-600 px-1 text-[11px] font-bold text-white">{a.withdrawals.filter((w) => w.status === "PENDING_APPROVAL").length}</span>}</button>)}</div>
+      <div role="tablist" className="glass my-6 flex gap-1 rounded-full p-1 sm:w-fit">{(market ? (["Catalog", "Vendors", "Users"] as const) : (["Catalog", "Users"] as const)).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("min-h-9 flex-1 rounded-full px-5 py-2 text-sm font-semibold transition", tab === t ? "bg-surface text-ink shadow-sm" : "text-ink-mute hover:text-ink")}>{t}</button>)}</div>
 
       {tab === "Catalog" && (
         <>
@@ -78,8 +77,6 @@ export default function AdminPage() {
           </div>
         </>
       )}
-
-      {tab === "Withdrawals" && <AdminWithdrawals items={a.withdrawals} />}
 
       {tab === "Users" && (
         <div className="card divide-y divide-line">

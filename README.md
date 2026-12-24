@@ -44,7 +44,7 @@ npm run dev                  # http://localhost:3000
 
 The tables and the food catalogue are created automatically the first time the app connects to an empty database.
 The first account to sign up becomes the administrator. See [`web/README.md`](web/README.md) and
-[`web/.env.example`](web/.env.example) for every setting (AI chef, cook alerts, payments).
+[`web/.env.example`](web/.env.example) for every setting (AI chef, cook alerts).
 
 To deploy, import the repository into Vercel with **`web`** as the root directory and add the same environment
 variables.

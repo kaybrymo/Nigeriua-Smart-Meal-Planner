@@ -4,8 +4,8 @@ import type { Db } from "../db";
 import { db } from "../db";
 
 /**
- * The market switch. While it is off, everything to do with selling and money is hidden and refused:
- * vendors, riders, the marketplace, orders, the wallet, payments, withdrawals, commission and referrals.
+ * The market switch. While it is off, everything to do with selling is hidden and refused:
+ * vendors, riders, the marketplace and orders.
  * The code and the data stay in place, so switching it back on brings everything back as it was.
  * It starts off until an administrator switches it on from System status.
  */
@@ -18,13 +18,12 @@ export async function marketEnabled(d: Db): Promise<boolean> {
 
 /** Actions that belong to the market. They are refused while the market is switched off. */
 export const MARKET_ACTIONS = new Set([
-  "matchVendors", "submitOrder", "payOrder", "cancelOrder", "deleteOrder", "revalidateOrder", "hideOrder", "clearCompletedOrders",
-  "requestWithdrawal", "cancelWithdrawal", "rejectWithdrawal", "saveRewardSettings",
+  "matchVendors", "submitOrder", "cancelOrder", "deleteOrder", "revalidateOrder", "hideOrder", "clearCompletedOrders",
   "registerVendor", "updateVendor", "saveInventoryItem", "deleteInventoryItem", "uploadInventoryCsv", "updateOrderStatus", "createSampleOrder",
   "saveRider", "deleteRider", "setVendorStatus", "resetDemoData",
 ]);
 
-export const MARKET_OFF_MESSAGE = "The market is switched off, so ordering, the wallet and vendors are not available right now.";
+export const MARKET_OFF_MESSAGE = "The market is switched off, so ordering and vendors are not available right now.";
 
 /** For API routes that only serve the market: a 403 response while it is off, otherwise null. */
 export async function marketOffResponse(): Promise<NextResponse | null> {

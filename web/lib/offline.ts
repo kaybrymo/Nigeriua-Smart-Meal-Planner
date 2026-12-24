@@ -3,7 +3,7 @@
 // The household's last saved state is kept on the phone, so the app still shows the plan, the kitchen and the
 // shopping list with no network. The changes listed in LOCAL below can also be made offline: they are applied to
 // the saved copy at once and queued, then sent to the server in order when the network comes back.
-// Anything else (a new week's plan, swapping a meal, the AI chef, payments) needs the server and says so.
+// Anything else (a new week's plan, swapping a meal, the AI chef) needs the server and says so.
 
 import { categorizeIngredient, estimateDefaultNigerianPrice } from "./engine/shopping";
 import { findFood, kitchenQuantity, pantryCategory } from "./foodstuff";

@@ -9,11 +9,9 @@ import { findFood, kitchenQuantity, pantryCategory } from "../foodstuff";
 import { DAY_NAMES, RIDER_VEHICLES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type SessionUser, type ShoppingItem, type Vendor } from "../types";
 import { askGemini, encryptSecret } from "./gemini";
 import { isDemoTester, loadCatalog, resolveVendor } from "./state";
-import { finishWithdrawal, payoutProvider, WITHDRAW_MAX_KOBO, WITHDRAW_MIN_KOBO, withdrawableKobo } from "./payouts";
 import { ALERT_PERIODS, isTime, localNow, alertMessage, alertTag, PERIOD_WORD } from "../cook-alerts";
 import { pushToUser, todaysSlot } from "./cook-alerts";
 import { MARKET_ACTIONS, MARKET_OFF_MESSAGE, MARKET_SETTING, marketEnabled } from "./features";
-import { commissionOn, InsufficientFunds, moveMoney, nairaText, recordPlatformEarning, rewardSettings, toKobo, transferFee } from "./wallet";
 
 export class ActionError extends Error {}
 const fail = (msg: string): never => { throw new ActionError(msg); };
@@ -261,33 +259,6 @@ const HOUSEHOLD_FIELDS = (p: P) => ({
 });
 
 // ---------- handlers ----------
-/**
- * Money that follows an order's status: a paid order's money is released to the vendor when the order
- * is completed, and returned to the shopper when the vendor declines it. Each step runs at most once.
- */
-async function settleOrderMoney(d: Db, orderId: string, status: string): Promise<void> {
-  const o = await d.one<{ userId: string; paidKobo: number; paymentStatus: string; vendorBusinessName: string; vendorUserId: string | null }>(
-    "SELECT r.user_id, r.paid_kobo::float8 AS paid_kobo, r.payment_status, r.vendor_business_name, v.user_id AS vendor_user_id FROM shopping_requests r JOIN vendors v ON v.id = r.vendor_id WHERE r.id = $1", [orderId]);
-  if (!o || o.paymentStatus !== "PAID" || o.paidKobo <= 0) return;
-  const no = `#ORD-${shortId(orderId)}`;
-  if ((status === "COMPLETED" || status === "DELIVERED") && o.vendorUserId) {
-    const s = await rewardSettings(d);
-    const commission = Math.min(o.paidKobo, commissionOn(o.paidKobo, s.commissionBps));
-    const net = o.paidKobo - commission;
-    if (net > 0) {
-      const desc = commission ? `Payment for order ${no} (${nairaText(o.paidKobo)} less ${s.commissionBps / 100}% commission)` : `Payment received for order ${no}`;
-      await moveMoney(d, o.vendorUserId, net, "ORDER_PAYOUT", desc, { reference: `ORDER-${orderId}-payout`, orderId });
-    }
-    await recordPlatformEarning(d, "COMMISSION", commission, `ORDER-${orderId}-commission`, `${s.commissionBps / 100}% commission on order ${no}`, { orderId });
-    await d.run("UPDATE shopping_requests SET payment_status = 'PAID_OUT', commission_kobo = $2 WHERE id = $1", [orderId, commission]);
-    await notify(d, o.vendorUserId, "Payment released", `${nairaText(net)} for Order ${no} is now in your wallet${commission ? ` (${nairaText(o.paidKobo)} less ${nairaText(commission)} platform commission)` : ""}.`, { type: "SYSTEM", relatedOrderId: orderId });
-  } else if (status === "REJECTED") {
-    await moveMoney(d, o.userId, o.paidKobo, "ORDER_REFUND", `Refund for declined order ${no}`, { reference: `ORDER-${orderId}-refund`, orderId });
-    await d.run("UPDATE shopping_requests SET payment_status = 'REFUNDED' WHERE id = $1", [orderId]);
-    await notify(d, o.userId, "Refund issued", `${o.vendorBusinessName} declined Order ${no}, so ${nairaText(o.paidKobo)} has been returned to your wallet.`, { type: "SYSTEM", relatedOrderId: orderId });
-  }
-}
-
 export const handlers: Record<string, Handler> = {
   // Household & onboarding
   async completeOnboarding(c, p) {
@@ -528,75 +499,6 @@ export const handlers: Record<string, Handler> = {
     }
     return { orderId: id };
   },
-  async payOrder(c, p) {
-    const o = await c.d.one<Order & { vendorUserId: string | null }>(
-      "SELECT r.*, v.user_id AS vendor_user_id FROM shopping_requests r JOIN vendors v ON v.id = r.vendor_id WHERE r.id = $1 AND r.user_id = $2 FOR UPDATE OF r", [str(p, "id"), c.user.id]);
-    if (!o) return fail("Order not found.");
-    if (o.paymentStatus !== "UNPAID") fail("This order has already been paid for.");
-    if (o.status === "PENDING_VENDOR_ACCEPTANCE") fail("Wait for the vendor to accept the order before paying.");
-    if (CLOSED.includes(o.status)) fail("This order is closed.");
-    if (!o.vendorUserId) fail("This is a demo vendor with no account to receive money, so it cannot be paid from your wallet.");
-    if (o.vendorUserId === c.user.id) fail("You cannot pay your own vendor business from your wallet.");
-    const kobo = toKobo(o.finalTotal || o.totalEstimatedAmount);
-    if (kobo <= 0) fail("This order has no amount to pay.");
-    try {
-      await moveMoney(c.d, c.user.id, -kobo, "ORDER_PAYMENT", `Payment for order #ORD-${shortId(o.id)} to ${o.vendorBusinessName}`, { reference: `ORDER-${o.id}-pay`, orderId: o.id });
-    } catch (e) {
-      if (e instanceof InsufficientFunds) return fail(`Your wallet balance is too low. You need ${nairaText(kobo)}. Top up and try again.`);
-      throw e;
-    }
-    await c.d.run("UPDATE shopping_requests SET payment_status = 'PAID', paid_kobo = $2, updated_at = now() WHERE id = $1", [o.id, kobo]);
-    await notify(c.d, o.vendorUserId!, "Order paid", `${o.householdName} paid ${nairaText(kobo)} for Order #ORD-${shortId(o.id)}. The money is held and released to your wallet when you complete the order.`, { type: "REQUEST", relatedOrderId: o.id });
-  },
-  async requestWithdrawal(c, p) {
-    const vendor = await c.d.one("SELECT 1 AS ok FROM vendors WHERE user_id = $1 AND NOT is_demo", [c.user.id]);
-    if (!vendor) fail("Only vendors can withdraw to a bank account.");
-    // Lock the account row so two requests at once cannot both pass the balance check.
-    await c.d.one("SELECT id FROM users WHERE id = $1 FOR UPDATE", [c.user.id]);
-    const bank = await c.d.one<{ bankCode: string; bankName: string; accountNumber: string; accountName: string }>("SELECT bank_code, bank_name, account_number, account_name FROM bank_accounts WHERE user_id = $1", [c.user.id]);
-    if (!bank) return fail("Add your bank account first.");
-    if (!payoutProvider()) fail("Bank withdrawals are not switched on yet. Please try again later.");
-    const kobo = toKobo(num(p, "amount", 1, 100_000_000));
-    if (kobo < WITHDRAW_MIN_KOBO || kobo > WITHDRAW_MAX_KOBO) fail(`Withdraw between ${nairaText(WITHDRAW_MIN_KOBO)} and ${nairaText(WITHDRAW_MAX_KOBO)} at a time.`);
-    const available = await withdrawableKobo(c.d, c.user.id);
-    if (kobo > available) fail(`You can withdraw up to ${nairaText(available)}. Only money earned from completed sales can be sent to a bank.`);
-    const fee = transferFee(kobo, await rewardSettings(c.d));
-    if (fee >= kobo) fail("The amount is too small to cover the transfer fee.");
-    const id = newId();
-    await c.d.run(
-      "INSERT INTO withdrawals (id, user_id, amount_kobo, fee_kobo, reference, bank_code, bank_name, account_number, account_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
-      [id, c.user.id, kobo, fee, `NSMPWD${id.replace(/-/g, "").slice(0, 20)}`, bank.bankCode, bank.bankName, bank.accountNumber, bank.accountName]);
-    await moveMoney(c.d, c.user.id, -kobo, "WITHDRAWAL", `Withdrawal to ${bank.bankName} ${bank.accountNumber.slice(-4)}`, { reference: `WD-${id}-hold` });
-    const admins = await c.d.q<{ id: string }>("SELECT id FROM users WHERE role = 'admin'");
-    for (const a of admins) await notify(c.d, a.id, "Withdrawal waiting for approval", `${nairaText(kobo - fee)} to ${bank.accountName} (${bank.bankName}), after a ${nairaText(fee)} transfer fee. Approve it in Admin → Withdrawals.`, { type: "SYSTEM" });
-  },
-  async cancelWithdrawal(c, p) {
-    const w = await c.d.one<{ id: string }>("SELECT id FROM withdrawals WHERE id = $1 AND user_id = $2 AND status = 'PENDING_APPROVAL'", [str(p, "id"), c.user.id]);
-    if (!w) return fail("This withdrawal can no longer be cancelled.");
-    await finishWithdrawal(c.d, w.id, "REJECTED", "cancelled by you");
-  },
-  async rejectWithdrawal(c, p) {
-    requireAdmin(c);
-    const ok = await finishWithdrawal(c.d, str(p, "id"), "REJECTED", optStr(p, "reason", 200) || "declined by the administrator");
-    if (!ok) fail("This withdrawal has already been decided.");
-  },
-  async saveRewardSettings(c, p) {
-    requireAdmin(c);
-    const vals: Record<string, number> = {
-      referrerRewardKobo: toKobo(num(p, "referrerReward", 0, 100_000)),
-      friendRewardKobo: toKobo(num(p, "friendReward", 0, 100_000)),
-      minTopupKobo: toKobo(num(p, "minTopup", 100, 500_000)),
-    };
-    if (p.commissionPercent !== undefined) {
-      vals.commissionBps = Math.round(num(p, "commissionPercent", 0, 50) * 100);
-      vals.feeSmallKobo = toKobo(num(p, "feeSmall", 0, 1_000));
-      vals.feeMidKobo = toKobo(num(p, "feeMid", 0, 1_000));
-      vals.feeLargeKobo = toKobo(num(p, "feeLarge", 0, 1_000));
-    }
-    for (const [k, v] of Object.entries(vals)) {
-      await c.d.run("INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [k, String(v)]);
-    }
-  },
   async cancelOrder(c, p) {
     const n = await c.d.run("UPDATE shopping_requests SET status='CANCELLED', updated_at=now() WHERE id=$1 AND user_id=$2 AND status='PENDING_VENDOR_ACCEPTANCE'", [str(p, "id"), c.user.id]);
     if (!n) fail("This order can no longer be cancelled because the vendor has already responded.");
@@ -761,7 +663,6 @@ export const handlers: Record<string, Handler> = {
     };
     const n = note[status];
     if (n) await notify(c.d, req.userId, n[0], n[1], n[2]);
-    await settleOrderMoney(c.d, req.id, status);
   },
   // Mirrors the Android vendor dashboard's "Create Sample Order to Test Dispatch".
   async createSampleOrder(c) {

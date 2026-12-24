@@ -56,8 +56,6 @@ export type Order = {
   vendorPhone: string; pickupLocation: string; dispatchName: string; dispatchPhone: string; dispatchReference: string;
   finalTotal: number; isDemo: boolean; createdAt: string; updatedAt: string; acceptedAt: string | null; readyAt: string | null;
   completedAt: string | null; items: OrderItem[];
-  /** UNPAID, PAID (held until the order is completed), PAID_OUT (released to the vendor) or REFUNDED. */
-  paymentStatus: string; paidKobo: number; commissionKobo: number;
   /** The vendor's own rider assigned to the order, when one was picked from the rider list. */
   riderId: string | null;
 };
@@ -66,8 +64,6 @@ export type Notification = {
   vendorPhone: string | null; pickupLocation: string | null; dispatchName: string | null; dispatchPhone: string | null;
   dispatchReference: string | null; orderStatus: string | null; isRead: boolean; createdAt: string;
 };
-export type Withdrawal = { id: string; amountKobo: number; feeKobo: number; status: string; bankName: string; accountNumber: string; accountName: string; failureReason: string | null; createdAt: string; completedAt: string | null; vendorName?: string; userEmail?: string };
-export type WalletTransaction = { id: string; type: string; amountKobo: number; balanceAfterKobo: number; description: string; relatedOrderId: string | null; createdAt: string };
 export type SessionUser = { id: string; email: string; name: string; role: "user" | "admin"; onboarded: boolean };
 
 export type VendorMatch = {
@@ -81,29 +77,13 @@ export type VendorMatch = {
 export type AppState = {
   /** When the server built this state. The phone compares it with its own saved copy to keep whichever is newer. */
   serverTime: string;
-  /** Switches set by the administrator. `market` covers vendors, riders, orders, the wallet, payments and referrals. */
+  /** Switches set by the administrator. `market` covers vendors, riders and orders. */
   features: { market: boolean };
   /** "Time to cook" alerts. pushKey is null when the site has no Web Push keys, so alerts only show while the app is open. */
   cookAlerts: { enabled: boolean; times: Record<"BREAKFAST" | "LUNCH" | "DINNER", string | null>; timeZone: string; pushKey: string | null; devices: number };
   user: SessionUser;
   /** AI chef availability: the user's own Gemini key and the shared one set by the site owner. */
   ai: { ownKey: boolean; sharedKey: boolean };
-  wallet: {
-    balanceKobo: number;
-    transactions: WalletTransaction[];
-    /** Payment gateways the site owner has switched on. Empty means top-ups are not available yet. */
-    providers: ("paystack" | "flutterwave")[];
-    referralCode: string;
-    referrals: { name: string; status: string; rewardKobo: number; createdAt: string }[];
-    rewards: { referrerRewardKobo: number; friendRewardKobo: number; minTopupKobo: number; commissionBps: number; feeSmallKobo: number; feeMidKobo: number; feeLargeKobo: number };
-    /** Bank withdrawals. Only present for users who own a vendor business. */
-    payout: null | {
-      provider: "paystack" | "flutterwave" | null;
-      bank: { bankCode: string; bankName: string; accountNumber: string; accountName: string } | null;
-      withdrawableKobo: number;
-      withdrawals: Withdrawal[];
-    };
-  };
   household: Household | null;
   preferences: Preference[];
   exclusions: Exclusion[];
@@ -123,8 +103,6 @@ export type AppState = {
     vendors: Vendor[];
     stats: { users: number; households: number; plans: number; orders: number; vendors: number };
     users: { id: string; email: string; name: string; role: string; createdAt: string }[];
-    withdrawals: Withdrawal[];
-    earnings: { commissionKobo: number; feesKobo: number; last30CommissionKobo: number };
   };
 };
 
