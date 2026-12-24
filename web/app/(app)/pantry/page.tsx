@@ -1,7 +1,7 @@
 "use client";
 import { ChefHat, CircleSlash, Pencil, Plus, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { AiAnswer, MealDetail, useAi, type MealRef } from "@/components/meal-detail";
+import { AiAnswer, ChefNotice, MealDetail, useAi, type MealRef } from "@/components/meal-detail";
 import { AmountStepper } from "@/components/amount-stepper";
 import { ListAdder, QuickChips } from "@/components/quick-add";
 import { useApp } from "@/components/store";
@@ -56,7 +56,6 @@ export default function PantryPage() {
   // One tap when something runs out: marked finished and put back on the shopping list.
   const finish = (p: PantryItem) => act("finishPantryItem", { id: p.id }, { success: state.plan ? `${p.name} is finished and back on your shopping list.` : `${p.name} marked as finished.` });
   const restock = (p: PantryItem) => act("togglePantryItem", { id: p.id }, { success: `${p.name} is back in stock.` });
-  const heritage = state.household ? (state.household.primaryCuisine === "Mixed Nigerian" ? state.household.secondaryCuisine : state.household.primaryCuisine) : "Nigerian";
 
   return (
     <>
@@ -136,8 +135,9 @@ export default function PantryPage() {
           <div className="card p-5">
             <h2 className="text-lg font-bold">Ask the chef</h2>
             <p className="mt-1 text-sm text-ink-mute">Get two or three meal ideas using mostly what is in your kitchen.</p>
-            <button onClick={() => ai.ask({ kind: "PANTRY", items: available.map((p) => p.name), heritage })} disabled={ai.loading || !available.length} className="btn-outline mt-3">{ai.loading ? <Spinner /> : <ChefHat size={16} />} Suggest meals</button>
-            {ai.text && <div className="mt-4"><AiAnswer text={ai.text} live={ai.live} ownKeyFailed={ai.ownKeyFailed} /></div>}
+            <button onClick={() => ai.ask({ kind: "PANTRY" })} disabled={ai.loading || !available.length} className="btn-outline mt-3">{ai.loading ? <Spinner /> : <ChefHat size={16} />} Suggest meals</button>
+            <ChefNotice> It includes the foods in your kitchen.</ChefNotice>
+            {ai.text && <div className="mt-4"><AiAnswer text={ai.text} live={ai.live} ownKeyFailed={ai.ownKeyFailed} notice={ai.notice} /></div>}
           </div>
         </aside>
       </div>

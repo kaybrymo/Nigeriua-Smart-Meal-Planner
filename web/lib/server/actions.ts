@@ -7,6 +7,7 @@ import { buildShoppingList, categorizeIngredient, estimateDefaultNigerianPrice, 
 import { seedDemoVendors } from "../seed";
 import { findFood, kitchenQuantity, pantryCategory } from "../foodstuff";
 import { DAY_NAMES, RIDER_VEHICLES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type SessionUser, type ShoppingItem, type Vendor } from "../types";
+import { claimKeyCheck } from "./chef-limit";
 import { askGemini, encryptSecret } from "./gemini";
 import { isDemoTester, loadCatalog, resolveVendor } from "./state";
 import { finishWithdrawal, payoutProvider, WITHDRAW_MAX_KOBO, WITHDRAW_MIN_KOBO, withdrawableKobo } from "./payouts";
@@ -350,11 +351,7 @@ export const handlers: Record<string, Handler> = {
   },
 
   async setGeminiKey(c, p) {
-    const key = typeof p.key === "string" ? p.key.trim() : "";
-    if (key.length < 20 || key.length > 200 || /\s/.test(key)) fail("That does not look like a Gemini API key. Copy the whole key from Google AI Studio.");
-    const reply = await askGemini("Reply with the single word: ready", key);
-    if (!reply) fail("Google did not accept this key. Check that you copied it fully and that it is a Gemini API key from Google AI Studio.");
-    await c.d.run("UPDATE users SET gemini_key_enc = $2 WHERE id = $1", [c.user.id, encryptSecret(key)]);
+    await c.d.run("UPDATE users SET gemini_key_enc = $2 WHERE id = $1", [c.user.id, encryptSecret(geminiKey(p))]);
   },
   async removeGeminiKey(c) {
     await c.d.run("UPDATE users SET gemini_key_enc = NULL WHERE id = $1", [c.user.id]);
@@ -880,12 +877,29 @@ export const handlers: Record<string, Handler> = {
   },
 };
 
+function geminiKey(p: P): string {
+  const key = typeof p.key === "string" ? p.key.trim() : "";
+  return /^[\w.-]{20,200}$/.test(key) ? key : fail("That does not look like a Gemini API key. Copy the whole key from Google AI Studio.");
+}
+
+/** Work done before an action's transaction opens, so a slow reply from Google does not hold a database connection. */
+const BEFORE: Record<string, (user: SessionUser, p: P) => Promise<void>> = {
+  async setGeminiKey(user, p) {
+    const key = geminiKey(p);
+    const claim = await claimKeyCheck(user.id);
+    if (claim === "minute") fail("That is a lot of tries in a short time. Please wait a minute, then try again.");
+    if (claim === "day") fail("You have tried many keys in the last 24 hours. Please try again tomorrow.");
+    if (!(await askGemini("Reply with the single word: ready", key))) fail("Google did not accept this key. Check that you copied it fully and that it is a Gemini API key from Google AI Studio.");
+  },
+};
+
 /** Actions that change the shared catalog, so the client must refetch it. */
 export const CATALOG_ACTIONS = new Set(["saveCatalogItem", "toggleCatalogActive"]);
 
 export async function runAction(user: SessionUser, type: string, payload: P, actingVendorId: string | null): Promise<unknown> {
   const handler = Object.prototype.hasOwnProperty.call(handlers, type) ? handlers[type] : null;
   if (!handler) throw new ActionError("Unknown action.");
+  if (Object.prototype.hasOwnProperty.call(BEFORE, type)) await BEFORE[type](user, payload);
   return tx(async (d) => {
     if (MARKET_ACTIONS.has(type) && !(await marketEnabled(d))) fail(MARKET_OFF_MESSAGE);
     return handler({ d, user, actingVendorId }, payload);

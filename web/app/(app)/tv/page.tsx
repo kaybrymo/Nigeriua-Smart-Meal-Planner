@@ -1,9 +1,10 @@
 "use client";
 import { Play, Search } from "lucide-react";
 import { useState } from "react";
+import { MealThumb } from "@/components/meal-card";
 import { cx, Modal, PageHeader } from "@/components/ui";
 import { DISH_CATEGORIES } from "@/lib/data/videos";
-import { embed, searchVideos, thumb, youtubeSearch, type CookVideo } from "@/lib/videos";
+import { coverName, embed, searchVideos, youtubeSearch, type CookVideo } from "@/lib/videos";
 
 export default function KitchenTvPage() {
   const [q, setQ] = useState("");
@@ -28,8 +29,8 @@ export default function KitchenTvPage() {
           {videos.map((v) => (
             <button key={v.id} onClick={() => setPlaying(v)} className="group text-left">
               <span className="relative block aspect-video overflow-hidden rounded-3xl bg-ink">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={thumb(v)} alt="" loading="lazy" className="h-full w-full object-cover opacity-90 transition duration-300 group-hover:scale-[1.03] group-hover:opacity-100" />
+                {/* Our own photo, not YouTube's preview: nothing is asked of Google until a video is played. */}
+                <MealThumb name={coverName(v)} className="h-full w-full opacity-90 transition duration-300 group-hover:scale-[1.03] group-hover:opacity-100" />
                 <span className="absolute inset-0 grid place-items-center"><span className="grid h-12 w-12 place-items-center rounded-full bg-surface/95 text-palm-700 shadow-pop"><Play size={20} fill="currentColor" /></span></span>
                 <span className="badge absolute left-3 top-3 bg-lime-400 text-palm-900">{v.dish}</span>
               </span>

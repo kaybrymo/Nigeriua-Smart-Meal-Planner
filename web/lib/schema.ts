@@ -238,4 +238,8 @@ CREATE TABLE IF NOT EXISTS cook_alert_log (
 );
 -- One-time tickets the alert timer uses to call the website (see neon/cook-alert-timer).
 CREATE TABLE IF NOT EXISTS cook_alert_tickets (id text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now());
+
+-- "Ask the chef" calls in the last day, counted per user and for the shared key (see lib/server/chef-limit.ts).
+CREATE TABLE IF NOT EXISTS chef_usage (id bigserial PRIMARY KEY, bucket text NOT NULL, used_at timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS chef_usage_bucket_idx ON chef_usage (bucket, used_at);
 `;

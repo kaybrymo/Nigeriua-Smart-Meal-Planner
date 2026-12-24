@@ -11,7 +11,7 @@ import { cx, Modal } from "./ui";
 
 
 const RECENT_KEY = "nsmp_recent_food_searches";
-const POPULAR = ["Jollof rice", "Egusi soup", "Moi moi", "Pounded yam", "Efo riro", "Fried rice", "Ogbono soup", "Zobo"];
+const POPULAR = ["Nigerian Jollof Rice", "Egusi soup", "Moi moi", "Pounded yam", "Efo riro", "Nigerian Fried Rice", "Ogbono soup", "Zobo"];
 
 type Food = { name: string; kind: string; ingredients?: string; drink?: boolean; written: boolean; words: string };
 
@@ -100,7 +100,7 @@ export function FoodSearch() {
     const next = [clean, ...readRecent().filter((r) => plain(r) !== plain(clean))].slice(0, 6);
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch { /* storage full or blocked: recent searches are a nicety */ }
     setOpen(false);
-    setMeal({ mealName: f?.name ?? clean, ingredients: f?.ingredients, tab: f?.written || f?.ingredients ? undefined : "Ask the chef" });
+    setMeal({ mealName: f?.name ?? clean, ingredients: f?.ingredients, tab: f && !f.written && !f.ingredients ? "Ask the chef" : undefined });
   };
   const pick = (row: (typeof rows)[number]) => ("typed" in row ? choose(row.typed) : choose(row.name, row));
 
@@ -147,7 +147,7 @@ export function FoodSearch() {
                     {"typed" in row ? (
                       <>
                         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-palm-600 text-lime-300"><ChefHat size={18} /></span>
-                        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">How to cook &ldquo;{row.typed}&rdquo;</span><span className="block text-xs text-ink-mute">Ask the AI chef or find a video</span></span>
+                        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">How to cook &ldquo;{row.typed}&rdquo;</span><span className="block text-xs text-ink-mute">Cooking method and videos</span></span>
                       </>
                     ) : (
                       <>
