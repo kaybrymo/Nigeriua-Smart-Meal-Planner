@@ -55,6 +55,9 @@ export async function claimSignup(): Promise<number> {
   ]);
 }
 
+/** The online search asks other people's free servers, so all administrators together get one a minute. */
+export const claimDishSearch = (): Promise<number> => claim([{ bucket: "find-dishes", seconds: MINUTE, max: 1 }]);
+
 /** Refuses a signed-in person who sends far more than anyone could by hand. Null means carry on. */
 export async function tooMany(userId: string, kind: "change" | "read"): Promise<NextResponse | null> {
   const perMinute = { bucket: `${kind}-minute:${userId}`, seconds: MINUTE, max: limit("REQUESTS_PER_MINUTE", 120) };

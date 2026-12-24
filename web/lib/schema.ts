@@ -250,4 +250,12 @@ CREATE TABLE IF NOT EXISTS cook_alert_tickets (id text PRIMARY KEY, created_at t
 -- "Ask the chef" calls in the last day, counted per user and for the shared key (see lib/server/chef-limit.ts).
 CREATE TABLE IF NOT EXISTS chef_usage (id bigserial PRIMARY KEY, bucket text NOT NULL, used_at timestamptz NOT NULL);
 CREATE INDEX IF NOT EXISTS chef_usage_bucket_idx ON chef_usage (bucket, used_at);
+
+-- Dishes found online, kept apart from the catalogue. Only an administrator's approval copies one into meals.
+CREATE TABLE IF NOT EXISTS found_dishes (
+  id text PRIMARY KEY, name text NOT NULL, name_key text NOT NULL UNIQUE, other_names text NOT NULL DEFAULT '',
+  source text NOT NULL, source_url text NOT NULL, wikidata_id text,
+  status text NOT NULL DEFAULT 'PENDING', found_at timestamptz NOT NULL DEFAULT now(),
+  decided_at timestamptz, decided_by text REFERENCES users(id) ON DELETE SET NULL, meal_id text REFERENCES meals(id) ON DELETE SET NULL
+);
 `;

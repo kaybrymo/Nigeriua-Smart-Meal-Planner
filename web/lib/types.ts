@@ -67,6 +67,7 @@ export type Notification = {
   vendorPhone: string | null; pickupLocation: string | null; dispatchName: string | null; dispatchPhone: string | null;
   dispatchReference: string | null; orderStatus: string | null; isRead: boolean; createdAt: string;
 };
+export type FoundDish = { id: string; name: string; otherNames: string; source: string; sourceUrl: string; status: "PENDING" | "REJECTED"; foundAt: string };
 export type SessionUser = { id: string; email: string; name: string; role: "user" | "admin"; onboarded: boolean };
 
 export type VendorMatch = {
@@ -106,6 +107,8 @@ export type AppState = {
     vendors: Vendor[];
     stats: { users: number; households: number; plans: number; orders: number; vendors: number };
     users: { id: string; email: string; name: string; role: string; createdAt: string }[];
+    /** Dishes found online that are waiting for a decision, or were turned down. */
+    found: FoundDish[];
   };
 };
 

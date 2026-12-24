@@ -1,5 +1,5 @@
 "use client";
-import { ClipboardCheck, CloudOff, RefreshCw, Search, Sparkles, Bell, BookOpen, CalendarDays, ChefHat, History, Home, LogOut, Menu, Refrigerator, Settings2, ShieldCheck, ShoppingBasket, Store, Truck, Tv, UserRound, X } from "lucide-react";
+import { ClipboardCheck, Globe, CloudOff, RefreshCw, Search, Sparkles, Bell, BookOpen, CalendarDays, ChefHat, History, Home, LogOut, Menu, Refrigerator, Settings2, ShieldCheck, ShoppingBasket, Store, Truck, Tv, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -69,7 +69,7 @@ function NavBody({ onNavigate }: { onNavigate?: () => void }) {
       {group("Account", [
         { href: "/notifications", label: "Notifications", icon: Bell },
         { href: "/profile", label: "Profile & preferences", icon: UserRound },
-        ...(state.user.role === "admin" ? [{ href: "/admin", label: "Admin", icon: ShieldCheck }, { href: "/admin/dishes", label: "Dish check", icon: ClipboardCheck }, { href: "/admin/config", label: "System status", icon: Settings2 }] : []),
+        ...(state.user.role === "admin" ? [{ href: "/admin", label: "Admin", icon: ShieldCheck }, { href: "/admin/dishes", label: "Dish check", icon: ClipboardCheck }, { href: "/admin/new-dishes", label: "New dishes", icon: Globe }, { href: "/admin/config", label: "System status", icon: Settings2 }] : []),
       ], { "/notifications": unread })}
     </nav>
   );

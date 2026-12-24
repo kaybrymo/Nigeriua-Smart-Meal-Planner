@@ -7,11 +7,14 @@ import { alternativeDrink, fillPositions, findAlternativeMeal, generateWeekPlan,
 import { buildShoppingList, categorizeIngredient, estimateDefaultNigerianPrice, matchVendors, naira } from "../engine/shopping";
 import { seedDemoVendors } from "../seed";
 import { findFood, kitchenQuantity, pantryCategory } from "../foodstuff";
-import { DAY_NAMES, RIDER_VEHICLES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type Preference, type SessionUser, type ShoppingItem, type Vendor } from "../types";
+import { DAY_NAMES, PERIODS, RIDER_VEHICLES, type Household, type InventoryItem, type MealSlot, type Order, type OrderItem, type Preference, type SessionUser, type ShoppingItem, type Vendor } from "../types";
 import { claimKeyCheck } from "./chef-limit";
+import { findDishes } from "./find-dishes";
+import { claimDishSearch } from "./limits";
 import { askGemini, encryptSecret } from "./gemini";
 import { isDemoTester, loadCatalog, readCatalog, resolveVendor } from "./state";
 import { catalogueIngredients, testStock } from "../test-kitchen";
+import { dishKey, knownKeys, newDishes, approvalCategories, readIngredients, type Found } from "../found-dishes";
 import { ALERT_PERIODS, isTime, localNow, alertMessage, alertTag, PERIOD_WORD } from "../cook-alerts";
 import { pushToUser, todaysSlot } from "./cook-alerts";
 import { MARKET_ACTIONS, MARKET_OFF_MESSAGE, MARKET_SETTING, marketEnabled } from "./features";
@@ -58,7 +61,7 @@ const clientId = (p: P): string => {
 };
 /** The value a toggle should end at, when the phone sends it, so a toggle resent after a lost reply is not undone. */
 const target = (p: P): boolean | null => (typeof p.value === "boolean" ? p.value : null);
-const requireAdmin = (c: Ctx) => { if (c.user.role !== "admin") fail("Administrator access is required."); };
+const requireAdmin = (c: Pick<Ctx, "user">) => { if (c.user.role !== "admin") fail("Administrator access is required."); };
 
 // ---------- shared plan helpers ----------
 async function household(c: Ctx): Promise<Household> {
@@ -827,6 +830,47 @@ export const handlers: Record<string, Handler> = {
     await c.d.run("UPDATE pantry_items SET is_available = false, test_stock = NULL WHERE user_id = $1 AND test_stock = 'RESTOCKED'", [c.user.id]);
     return { removed };
   },
+  /** Saves what BEFORE.findNewDishes found as pending. Nothing here touches the catalogue. */
+  async findNewDishes(c, p) {
+    requireAdmin(c);
+    const { found, failed } = p.lookup as { found: Found[]; failed: string[] };
+    const seen = await c.d.q<{ nameKey: string; wikidataId: string | null }>("SELECT name_key, wikidata_id FROM found_dishes");
+    const fresh = newDishes(found, knownKeys(await readCatalog(c.d)), new Set(seen.map((s) => s.nameKey)), new Set(seen.flatMap((s) => s.wikidataId ?? [])));
+    await insertMany(c.d, "found_dishes", ["id", "name", "name_key", "other_names", "source", "source_url", "wikidata_id"],
+      fresh.map((f) => [newId(), f.name, dishKey(f.name), f.otherNames.join(", ").slice(0, 300), f.source, f.sourceUrl, f.wikidataId]));
+    return { added: fresh.length, skipped: found.length - fresh.length, failed };
+  },
+  /** Puts a pending dish on the menu. Until every detail is given it stays where users cannot see it. */
+  async approveDish(c, p) {
+    requireAdmin(c);
+    const dish = await c.d.one<{ id: string }>("SELECT id FROM found_dishes WHERE id = $1 AND status = 'PENDING' FOR UPDATE", [str(p, "id", 80)]);
+    if (!dish) return fail("This dish has already been decided. Refresh to see the latest list.");
+    const chosen = (k: string, allowed: readonly string[]) => allowed.filter((x) => Array.isArray(p[k]) && (p[k] as unknown[]).includes(x));
+    const cuisines = chosen("cuisines", CUISINES.filter((x) => x !== "Mixed Nigerian"));
+    const periods = chosen("mealPeriods", PERIODS);
+    if (!cuisines.length) fail("Choose at least one cuisine.");
+    if (!periods.length) fail("Choose at least one meal time.");
+    const { items, problem } = readIngredients(str(p, "ingredients", 2000));
+    if (problem) fail(problem);
+    if (p.complete !== true) fail("Confirm that the ingredient list is complete.");
+    const catalog = await readCatalog(c.d);
+    const category = oneOf(p, "category", approvalCategories(catalog));
+    const swallow = optStr(p, "defaultSwallow", 160);
+    if (swallow && !catalog.swallows.some((s) => s.isActive && s.name === swallow)) fail("Choose a swallow from the list.");
+    const name = str(p, "name", 160);
+    if (catalog.meals.some((m) => m.name.toLowerCase() === name.toLowerCase())) fail("A dish with that name is already on the menu.");
+    const mealId = newId();
+    await c.d.run(`INSERT INTO meals (id, name, category, description, meal_periods, associated_cuisines, default_swallow, default_protein, ingredients) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [mealId, name, category, optStr(p, "description", 500), periods.join(","), cuisines.join(","), swallow || null, optStr(p, "defaultProtein", 100) || null, items.join(", ")]);
+    await c.d.run("UPDATE found_dishes SET status = 'APPROVED', decided_at = now(), decided_by = $2, meal_id = $3 WHERE id = $1", [dish.id, c.user.id, mealId]);
+  },
+  /** Turns a dish down, or puts it back in the waiting list. A dish turned down is not found again. */
+  async rejectDish(c, p) {
+    requireAdmin(c);
+    const undo = bool(p, "undo");
+    await c.d.run("UPDATE found_dishes SET status = $2, decided_at = CASE WHEN $4 THEN NULL ELSE now() END, decided_by = CASE WHEN $4 THEN NULL ELSE $5 END WHERE id = $1 AND status = $3",
+      [str(p, "id", 80), undo ? "PENDING" : "REJECTED", undo ? "REJECTED" : "PENDING", undo, c.user.id]);
+  },
   async setVendorStatus(c, p) {
     requireAdmin(c);
     await c.d.run("UPDATE vendors SET status=$2, is_verified=$3, updated_at=now() WHERE id=$1", [str(p, "vendorId", 80), oneOf(p, "status", ["PENDING", "ACTIVE", "SUSPENDED", "REJECTED"]), p.status === "ACTIVE"]);
@@ -888,7 +932,7 @@ function geminiKey(p: P): string {
   return /^[\w.-]{20,200}$/.test(key) ? key : fail("That does not look like a Gemini API key. Copy the whole key from Google AI Studio.");
 }
 
-/** Work done before an action's transaction opens, so a slow reply from Google does not hold a database connection. */
+/** Work done before an action's transaction opens, so a slow reply from another website does not hold a database connection. */
 const BEFORE: Record<string, (user: SessionUser, p: P) => Promise<void>> = {
   async setGeminiKey(user, p) {
     const key = geminiKey(p);
@@ -897,10 +941,17 @@ const BEFORE: Record<string, (user: SessionUser, p: P) => Promise<void>> = {
     if (claim === "day") fail("You have tried many keys in the last 24 hours. Please try again tomorrow.");
     if (!(await askGemini("Reply with the single word: ready", key))) fail("Google did not accept this key. Check that you copied it fully and that it is a Gemini API key from Google AI Studio.");
   },
+  async findNewDishes(user, p) {
+    requireAdmin({ user });
+    if (await claimDishSearch()) fail("The search ran a moment ago. Please wait a minute, then try again.");
+    const lookup = await findDishes();
+    if (!lookup.found.length && lookup.failed.length) fail("Wikipedia and Wikidata did not answer. The menu is not affected. Please try again later.");
+    p.lookup = lookup; // always replaces anything the caller sent under this name
+  },
 };
 
 /** Actions that change the shared catalog, so the client must refetch it. */
-export const CATALOG_ACTIONS = new Set(["saveCatalogItem", "toggleCatalogActive"]);
+export const CATALOG_ACTIONS = new Set(["saveCatalogItem", "toggleCatalogActive", "approveDish"]);
 
 export async function runAction(user: SessionUser, type: string, payload: P, actingVendorId: string | null): Promise<unknown> {
   const handler = Object.prototype.hasOwnProperty.call(handlers, type) ? handlers[type] : null;

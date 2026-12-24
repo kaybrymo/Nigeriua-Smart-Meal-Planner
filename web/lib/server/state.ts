@@ -2,7 +2,7 @@ import "server-only";
 import type { Db } from "../db";
 import { cookAlertSettings, pushPublicKey } from "./cook-alerts";
 import { MARKET_SETTING } from "./features";
-import type { AppState, Catalog, Household, InventoryItem, Order, OrderItem, SessionUser, Vendor, WeeklyPlan, Rider } from "../types";
+import type { AppState, Catalog, FoundDish, Household, InventoryItem, Order, OrderItem, SessionUser, Vendor, WeeklyPlan, Rider } from "../types";
 
 // The dish catalog rarely changes and is the same for everyone, so each server keeps a copy for a minute
 // instead of re-reading six tables on every page load. Catalog edits call forgetCatalog().
@@ -114,16 +114,17 @@ export async function loadState(d: Db, user: SessionUser, actingVendorId?: strin
 }
 
 async function loadAdmin(d: Db): Promise<AppState["admin"]> {
-  const [vendors, users, stats] = await Promise.all([
+  const [vendors, users, stats, found] = await Promise.all([
     d.q<Vendor>("SELECT * FROM vendors ORDER BY is_demo, business_name"),
     d.q<{ id: string; email: string; name: string; role: string; createdAt: string }>("SELECT id, email, name, role, created_at FROM users ORDER BY created_at DESC LIMIT 200"),
     d.one<{ users: number; households: number; plans: number; orders: number; vendors: number }>(
       `SELECT (SELECT count(*)::int FROM users) AS users, (SELECT count(*)::int FROM households) AS households,
               (SELECT count(*)::int FROM weekly_plans) AS plans, (SELECT count(*)::int FROM shopping_requests) AS orders,
               (SELECT count(*)::int FROM vendors) AS vendors`),
+    d.q<FoundDish>("SELECT id, name, other_names, source, source_url, status, found_at FROM found_dishes WHERE status IN ('PENDING', 'REJECTED') ORDER BY name LIMIT 500"),
   ]);
   return {
-    vendors, users,
+    vendors, users, found,
     stats: stats ?? { users: 0, households: 0, plans: 0, orders: 0, vendors: 0 },
   } as AppState["admin"];
 }
