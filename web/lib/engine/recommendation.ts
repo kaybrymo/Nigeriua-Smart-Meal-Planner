@@ -116,8 +116,10 @@ export function scoreCandidate(meal: Meal, period: string, ctx: ScoreCtx, alread
     else if (pp === "AVOID") score -= 40;
   }
 
+  // A dish keeps the soup and swallow it is made with. One is only suggested where the dish leaves it open.
   let soup = meal.defaultSoup;
   let swallow = meal.defaultSwallow;
+  const isSet = /\+|&|\b(and|with)\b/i.test(meal.name);
   if (eq(meal.category, "Swallow")) {
     const pC = household.primaryCuisine.toLowerCase();
     const sC = household.secondaryCuisine.toLowerCase();
@@ -125,7 +127,7 @@ export function scoreCandidate(meal: Meal, period: string, ctx: ScoreCtx, alread
       const r = s.regionCuisine.toLowerCase();
       return (r.includes(pC) || pC.includes(r) || (pC.includes("mixed") && sC.includes(r))) && !bad(s.name);
     });
-    if (culturalSoup && (soup == null || soup === "Egusi Soup")) { soup = culturalSoup.name; score += 15; }
+    if (culturalSoup && !soup && !isSet && !/soup|stew/i.test(meal.name)) { soup = culturalSoup.name; score += 15; }
 
     const culturalSwallows =
       pC.includes("yoruba") ? ["Amala (Yam Flour)", "Eba (Garri)", "Pounded Yam (Iyan)"] :
@@ -135,25 +137,13 @@ export function scoreCandidate(meal: Meal, period: string, ctx: ScoreCtx, alread
       pC.includes("efik") || pC.includes("ibibio") ? ["Garri (Eba)", "Pounded Yam (Iyan)"] :
       pC.includes("edo") ? ["Pounded Yam (Iyan)", "Eba (Garri)"] : [];
     const culturalSwallow = culturalSwallows.find((n) => swallows.some((s) => eq(s.name, n)) && !bad(n));
-    if (culturalSwallow && (swallow == null || swallow === "Eba (Garri)")) { swallow = culturalSwallow; score += 15; }
+    if (culturalSwallow && !swallow && !isSet) { swallow = culturalSwallow; score += 15; }
 
-    if (swallow) {
-      const sp = pref.get(swallow);
-      if (sp === "FAVOURITE") score += 15;
-      else if (sp === "PREFERRED") score += 8;
-      else if (sp === "AVOID" || sp === "NEVER") {
-        const fb = swallows.filter((s) => !bad(s.name));
-        if (fb.length) swallow = pick(fb).name;
-      }
-    }
-    if (soup) {
-      const sp = pref.get(soup);
-      if (sp === "FAVOURITE") score += 15;
-      else if (sp === "PREFERRED") score += 8;
-      else if (sp === "AVOID" || sp === "NEVER") {
-        const fb = soups.filter((s) => !bad(s.name));
-        if (fb.length) soup = pick(fb).name;
-      }
+    for (const part of [swallow, soup]) {
+      const level = part && pref.get(part);
+      if (level === "FAVOURITE") score += 15;
+      else if (level === "PREFERRED") score += 8;
+      else if (level === "AVOID" || level === "NEVER") score -= 100;
     }
   }
 
