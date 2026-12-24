@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BellRing, CalendarDays, ChefHat, MoonStar, ShoppingBasket, Sparkles, Refrigerator, WifiOff } from "lucide-react";
+import { InstallGuide } from "@/components/install-guide";
 import { Logo } from "@/components/ui";
 import { GITHUB_URL } from "@/lib/site";
 
@@ -36,6 +37,8 @@ export default function Landing() {
           <Link href="/signup" className="btn-primary btn-sm">Start free</Link>
         </nav>
       </header>
+
+      <InstallGuide className="mx-5 mb-2 sm:mx-8" />
 
       <main>
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-5 pb-14 pt-6 sm:px-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:pb-20 lg:pt-10">
