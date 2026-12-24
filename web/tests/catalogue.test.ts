@@ -1,6 +1,6 @@
 // The dish catalogue: enough for every cuisine, and complete enough to cook from and to check for avoided foods.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { test } from "node:test";
 import { avoidOf, FOOD_GROUPS, foundIn, mealConflicts } from "../lib/avoid";
 import { REGIONAL_DISHES, REGIONAL_SOUPS } from "../lib/data/regional";
@@ -8,7 +8,7 @@ import { CUISINES } from "../lib/data/seed";
 import { getPreparationGuide, hasWrittenRecipe } from "../lib/engine/harmonizer";
 import { isLightBreakfastMeal } from "../lib/engine/recommendation";
 import { sameFood } from "../lib/food-names";
-import { FOOD_PHOTOS, foodPhoto } from "../lib/food-photos";
+import { FOOD_PHOTOS, foodPhoto, smallPhoto } from "../lib/food-photos";
 import { catalogueIngredients, checkDishes, testStock } from "../lib/test-kitchen";
 import { cat, check, CRAYFISH, foods, GROUNDNUT, home, pantry } from "./household";
 
@@ -70,6 +70,8 @@ check("Edo household that avoids crayfish", () => home("Edo", foods("Crayfish an
 test("every dish photo is in the app, has its credit, licence and source, and is not lent to a different dish", () => {
   for (const [key, p] of Object.entries(FOOD_PHOTOS)) {
     assert.ok(existsSync(`public${p.src}`), p.src);
+    assert.ok(statSync(`public${smallPhoto(p.src)}`, { throwIfNoEntry: false })?.size, `${p.src} has no small copy: run node scripts/make-small-photos.mjs`);
+    assert.ok(statSync(`public${smallPhoto(p.src)}`).size < 15_000, `${smallPhoto(p.src)} is too big for a list`);
     assert.ok(p.credit && p.license && p.source.startsWith("https://commons.wikimedia.org/wiki/File%3A"), key);
   }
   assert.equal(foodPhoto("Banga Rice")?.src, "/food/banga-rice-0.webp");

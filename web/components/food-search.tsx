@@ -1,6 +1,6 @@
 "use client";
 import { BookOpen, ChefHat, Clock, Search, X } from "lucide-react";
-import { FOOD_SEARCH_EVENT as OPEN_EVENT } from "./food-search-open";
+import { FOOD_SEARCH_EVENT as OPEN_EVENT, takeEarlySearch } from "./food-search-open";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PROTEIN_PREP_STYLES, SOUPS_AND_STEWS } from "@/lib/data/kitchen-catalog";
 import { avoidFrom, foundIn, mealConflicts, namedConflicts, UNKNOWN } from "@/lib/avoid";
@@ -45,7 +45,7 @@ export function FoodSearch() {
 
   const show = useCallback((query: string) => { setQ(query); setActive(0); setRecent(readRecent()); setOpen(true); }, []);
   useEffect(() => {
-    const onOpen = (e: Event) => show(typeof (e as CustomEvent).detail === "string" ? (e as CustomEvent).detail : "");
+    const onOpen = (e: Event) => { e.preventDefault(); show(typeof (e as CustomEvent).detail === "string" ? (e as CustomEvent).detail : ""); };
     // "/" opens the search from anywhere, unless the person is typing in a box.
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -54,6 +54,8 @@ export function FoodSearch() {
     };
     window.addEventListener(OPEN_EVENT, onOpen);
     document.addEventListener("keydown", onKey);
+    const waiting = takeEarlySearch();
+    if (waiting !== null) show(waiting);
     return () => { window.removeEventListener(OPEN_EVENT, onOpen); document.removeEventListener("keydown", onKey); };
   }, [show]);
   useEffect(() => { if (open) requestAnimationFrame(() => input.current?.focus()); }, [open]);
@@ -160,7 +162,7 @@ export function FoodSearch() {
                       </>
                     ) : (
                       <>
-                        <MealThumb name={row.name} drink={row.drink} className="h-11 w-11 shrink-0 rounded-xl" />
+                        <MealThumb small name={row.name} drink={row.drink} className="h-11 w-11 shrink-0 rounded-xl" />
                         <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{row.name}</span><span className="block truncate text-xs text-ink-mute">{row.kind}</span></span>
                         {has(row) && <span className="badge shrink-0 bg-danger-soft text-danger">You don&apos;t eat this</span>}
                         {row.written && !has(row) && <span className="badge shrink-0 bg-lime-100 text-palm-800"><BookOpen size={11} /> Recipe</span>}

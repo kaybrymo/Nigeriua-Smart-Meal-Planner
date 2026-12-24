@@ -24,6 +24,9 @@ Administrators have a **Dish check** page (`/admin/dishes`) that lists every act
 ingredients. "Stock everything (testing)" puts every catalogue ingredient in your own kitchen; "Undo test stock" takes
 only those items out again.
 
+Dish photos live in `public/food`. Lists and search use the small copies in `public/food/small`, so after adding a photo run
+`node scripts/make-small-photos.mjs`. Phones keep photos for 30 days: give a changed photo a new file name.
+
 ## Tests
 
 ```bash

@@ -32,7 +32,7 @@ export default function HistoryPage() {
                   {items.filter((h) => h.date === d).map((h) => (
                     <li key={h.id}>
                       <button onClick={() => setOpen({ mealName: h.mealName })} className="card flex w-full items-center gap-3 p-2.5 pr-4 text-left transition hover:bg-palm-50">
-                        <MealThumb name={h.mealName} drink={h.mealPeriod === "DRINK"} className="h-14 w-14 shrink-0 rounded-2xl" />
+                        <MealThumb small name={h.mealName} drink={h.mealPeriod === "DRINK"} className="h-14 w-14 shrink-0 rounded-2xl" />
                         <span className="min-w-0 flex-1"><span className="eyebrow block">{PERIOD_STYLE[h.mealPeriod]?.label}</span><span className="block truncate text-sm font-semibold">{h.mealName}</span><span className="block truncate text-xs text-ink-mute">{[h.proteinName, h.soupName, h.swallowName].filter(Boolean).join(" · ")}</span></span>
                       </button>
                     </li>

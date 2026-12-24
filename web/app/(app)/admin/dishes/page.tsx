@@ -71,7 +71,7 @@ export default function DishCheckPage() {
         {!rows.length && <p className="p-6 text-center text-sm text-ink-mute">Nothing matches.</p>}
         {rows.map((d) => (
           <button key={d.id} onClick={() => setOpen({ mealName: d.name, ingredients: d.ingredients })} className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-sand/60">
-            <MealThumb name={d.name} drink={d.kind === "Drinks"} className="h-16 w-16 shrink-0 rounded-2xl" />
+            <MealThumb small name={d.name} drink={d.kind === "Drinks"} className="h-16 w-16 shrink-0 rounded-2xl" />
             <span className="min-w-0 flex-1">
               <span className="block text-[15px] font-semibold leading-snug">{d.name}</span>
               {d.cuisines && <span className="block truncate text-xs text-ink-mute">{d.cuisines}</span>}
