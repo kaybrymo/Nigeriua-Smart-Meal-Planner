@@ -2,6 +2,7 @@
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { LOGO } from "@/lib/logo";
 
 export const cx = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
 
@@ -9,9 +10,11 @@ export function Logo({ light = false, size = 36 }: { light?: boolean; size?: num
   return (
     <span className="inline-flex items-center gap-2.5">
       <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
-        <rect width="64" height="64" rx="20" fill={light ? "#c8ee55" : "#1f4a33"} />
-        <circle cx="32" cy="34" r="16" fill="none" stroke={light ? "#1f4a33" : "#c8ee55"} strokeWidth="4" />
-        <circle cx="32" cy="34" r="7" fill={light ? "#1f4a33" : "#c8ee55"} />
+        {/* palm-600 turns lighter by itself in night mode; `light` is for panels that are dark green all day. */}
+        <rect width="64" height="64" rx="20" fill={light ? LOGO.greenOnDark : "var(--color-palm-600)"} />
+        <path fill={LOGO.cream} d={LOGO.food} />
+        <path fill={LOGO.lime} fillRule="evenodd" d={LOGO.bowl} />
+        <path fill={LOGO.lime} d={LOGO.foot} />
       </svg>
       <span className={cx("leading-tight", light ? "text-white" : "text-ink")}>
         <span className="block text-[16px] font-bold tracking-tight">Smart Meal Planner</span>
