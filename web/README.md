@@ -28,6 +28,8 @@ only those items out again.
 name, other names and a source link are stored, in their own table (`found_dishes`) that no plan or user screen reads.
 A dish joins the menu when an administrator approves it with a cuisine, meal times and a complete ingredient list. The
 search only runs when the button is pressed, at most once a minute, and needs no key.
+The review form is filled in from `lib/data/dish-details.ts` for the dishes we know. Those details are written for this
+app, and the administrator must still confirm the ingredient list.
 
 ## Tests
 

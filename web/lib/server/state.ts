@@ -6,18 +6,20 @@ import type { AppState, Catalog, FoundDish, Household, InventoryItem, Order, Ord
 
 // The dish catalog rarely changes and is the same for everyone, so each server keeps a copy for a minute
 // instead of re-reading six tables on every page load. Catalog edits call forgetCatalog().
+// Pages and API routes are built apart, each with its own copy of this file, so the kept catalog lives on globalThis.
 const CATALOG_TTL_MS = 60_000;
-let catalogCache: { at: number; value: Promise<Catalog> } | null = null;
+const kept = globalThis as { __catalog?: { at: number; value: Promise<Catalog> } };
 
 export function forgetCatalog(): void {
-  catalogCache = null;
+  kept.__catalog = undefined;
 }
 
-export function loadCatalog(d: Db): Promise<Catalog> {
-  if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.value;
+/** `fresh` skips the kept copy. Administrators use it: their last change may have been handled by another server. */
+export function loadCatalog(d: Db, fresh = false): Promise<Catalog> {
+  if (!fresh && kept.__catalog && Date.now() - kept.__catalog.at < CATALOG_TTL_MS) return kept.__catalog.value;
   const value = readCatalog(d);
-  catalogCache = { at: Date.now(), value };
-  value.catch(() => { if (catalogCache?.value === value) catalogCache = null; });
+  kept.__catalog = { at: Date.now(), value };
+  value.catch(() => { if (kept.__catalog?.value === value) forgetCatalog(); });
   return value;
 }
 

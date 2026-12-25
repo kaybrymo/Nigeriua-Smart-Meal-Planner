@@ -3,6 +3,7 @@ import { Check, ExternalLink, Globe, RotateCcw, ShieldCheck, X } from "lucide-re
 import { useState } from "react";
 import { useApp } from "@/components/store";
 import { Empty, Field, Modal, PageHeader, Spinner, cx } from "@/components/ui";
+import { detailsFor, noteFor } from "@/lib/data/dish-details";
 import { CUISINES } from "@/lib/data/seed";
 import { approvalCategories, readIngredients } from "@/lib/found-dishes";
 import { PERIODS, type FoundDish } from "@/lib/types";
@@ -36,7 +37,8 @@ export default function NewDishesPage() {
   };
   const open = (d: FoundDish) => {
     setSource(d); setProblem("");
-    setForm({ id: d.id, name: d.name, cuisines: [], mealPeriods: [], category: "", ingredients: "", complete: false, description: "", defaultProtein: "", defaultSwallow: "" });
+    // Filled in where we know the dish. The tick stays off: the administrator must check the ingredients.
+    setForm({ id: d.id, name: d.name, cuisines: [], mealPeriods: [], category: "", ingredients: "", description: "", defaultProtein: "", defaultSwallow: "", ...detailsFor(d.name), complete: false });
   };
   const approve = async () => {
     if (!form) return;
@@ -62,6 +64,7 @@ export default function NewDishesPage() {
           <div key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
             <div className="min-w-0 flex-1 basis-48">
               <p className="break-words text-[15px] font-semibold leading-snug">{d.name}</p>
+              {d.status === "PENDING" && noteFor(d.name) && <p className="break-words text-xs text-ink-soft">{noteFor(d.name)}</p>}
               {d.otherNames && <p className="break-words text-xs text-ink-mute">Also called {d.otherNames}</p>}
               <a href={d.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-palm-700 underline">Read on {d.source} <ExternalLink size={12} /></a>
             </div>
@@ -79,6 +82,10 @@ export default function NewDishesPage() {
         footer={<><button onClick={() => setForm(null)} className="btn-ghost">Cancel</button><button onClick={approve} disabled={!!busy} className="btn-primary">{busy === "approveDish" && <Spinner />} Approve</button></>}>
         {form && (
           <div className="space-y-5">
+            <p className="rounded-2xl bg-lime-100 px-4 py-3 text-sm font-medium text-palm-800">
+              {source && detailsFor(source.name) ? "We filled this in for you. Recipes differ, so check the ingredients and correct anything that is wrong." : source && noteFor(source.name) || "We do not have the details of this dish. Read the source, then fill in the form."}
+              {source && <> <a href={source.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">Read on {source.source}</a></>}
+            </p>
             <Field label="Name"><input className="input" value={form.name} maxLength={160} onChange={(e) => set({ name: e.target.value })} /></Field>
             <fieldset><legend className="label">Cuisine</legend><div className="flex flex-wrap gap-1.5">{CUISINE_CHOICES.map((c) => <button key={c} type="button" aria-pressed={form.cuisines.includes(c)} onClick={() => set({ cuisines: flip(form.cuisines, c) })} className={cx("chip", form.cuisines.includes(c) && "chip-on")}>{c}</button>)}</div></fieldset>
             <fieldset><legend className="label">Meal times</legend><div className="flex flex-wrap gap-1.5">{PERIODS.map((x) => <button key={x} type="button" aria-pressed={form.mealPeriods.includes(x)} onClick={() => set({ mealPeriods: flip(form.mealPeriods, x) })} className={cx("chip", form.mealPeriods.includes(x) && "chip-on")}>{PERIOD_LABEL[x]}</button>)}</div></fieldset>

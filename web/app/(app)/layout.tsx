@@ -12,7 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!user) redirect("/api/signed-out");
   if (!user.onboarded) redirect("/onboarding");
   const d = await db();
-  const [state, catalog] = await Promise.all([loadState(d, user), loadCatalog(d)]);
+  const [state, catalog] = await Promise.all([loadState(d, user), loadCatalog(d, user.role === "admin")]);
   return (
     <AppProvider initialState={state} initialCatalog={catalog}>
       <Shell>{children}</Shell>

@@ -10,7 +10,7 @@ if (!["localhost", "127.0.0.1"].includes(new URL(url).hostname)) throw new Error
 Object.assign(process.env, { DATABASE_URL: url, AUTH_SECRET: "only-for-tests-only-for-tests-only-for-tests" });
 
 const { runAction } = await import("../lib/server/actions");
-const { loadState, readCatalog } = await import("../lib/server/state");
+const { loadCatalog, loadState, readCatalog } = await import("../lib/server/state");
 const { db } = await import("../lib/db");
 const { dishKey, isDish, readIngredients } = await import("../lib/found-dishes");
 const { generateWeekPlan } = await import("../lib/engine/recommendation");
@@ -166,4 +166,13 @@ test("names, descriptions and ingredient lists are read as expected", () => {
   assert.ok(isDish("Leaf soup", "Soup made from the leaves of a plant") && isDish("Fura", ""));
   assert.ok(!isDish("Uziza", "Species of plant") && !isDish("Jane", "Nigerian chef") && !isDish("Zobo", "Nigerian drink"));
   assert.deepEqual(readIngredients("Yam, palm oil\nYam; Salt.").items, ["Yam", "palm oil", "Salt"]);
+});
+
+test("an approved dish is on the menu at once for an administrator, even if this server kept an older menu", async () => {
+  const admin = await person("admin"), d = await db();
+  await runAction(admin, "findNewDishes", {}, null);
+  await loadCatalog(d); // kept from before the approval
+  await runAction(admin, "approveDish", details((await row(SOUP))!.id), null);
+  assert.ok((await loadCatalog(d, true)).meals.some((m) => m.name === SOUP));
+  assert.ok((await loadCatalog(d)).meals.some((m) => m.name === SOUP), "the kept copy is replaced too");
 });

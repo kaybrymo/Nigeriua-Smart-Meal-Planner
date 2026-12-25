@@ -13,6 +13,6 @@ export async function GET(req: Request) {
   if (busy) return busy;
   const d = await db();
   const wantCatalog = new URL(req.url).searchParams.get("catalog") === "1";
-  const [state, catalog] = await Promise.all([loadState(d, user, actingVendor(req)), wantCatalog ? loadCatalog(d) : null]);
+  const [state, catalog] = await Promise.all([loadState(d, user, actingVendor(req)), wantCatalog ? loadCatalog(d, user.role === "admin") : null]);
   return NextResponse.json({ ok: true, state, catalog });
 }
