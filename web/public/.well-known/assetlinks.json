@@ -3,6 +3,16 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
+      "package_name": "com.smartmealplanner.nigeria",
+      "sha256_cert_fingerprints": [
+        "1A:16:3A:22:9F:58:23:09:0E:B2:A4:6A:CD:FB:0A:EC:D8:03:EF:5B:EC:0A:51:6B:7B:8B:3B:C6:40:3F:B2:6A"
+      ]
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
       "package_name": "com.aistudio.nigerianmealplanner.hxqkvd",
       "sha256_cert_fingerprints": [
         "1A:16:3A:22:9F:58:23:09:0E:B2:A4:6A:CD:FB:0A:EC:D8:03:EF:5B:EC:0A:51:6B:7B:8B:3B:C6:40:3F:B2:6A"
