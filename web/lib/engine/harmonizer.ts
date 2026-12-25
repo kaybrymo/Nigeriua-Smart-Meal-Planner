@@ -1,4 +1,5 @@
 import { writtenRecipe } from "../data/recipes";
+import { dishRecipe } from "../data/dish-recipes";
 import { regionalRecipe } from "../data/regional";
 // Converted from the Android app (CulinaryHarmonizer.kt): recipe guides and food pairing.
 export type RecipePreparationGuide = {
@@ -26,8 +27,9 @@ export type FoodHarmonyResult = {
 export const GENERAL_METHOD = "Nigerian Culinary Specialty";
 export const hasWrittenRecipe = (dishName: string) => getPreparationGuide(dishName).category !== GENERAL_METHOD;
 
-export function getPreparationGuide(dishName: string, fallbackIngredients = ""): RecipePreparationGuide {
-  const own = regionalRecipe(dishName);
+/** `onMenu` false leaves out recipes written for dishes found online, which nobody may see before an administrator approves them. */
+export function getPreparationGuide(dishName: string, fallbackIngredients = "", onMenu = true): RecipePreparationGuide {
+  const own = regionalRecipe(dishName) ?? (onMenu ? dishRecipe(dishName) : null);
   if (own) return own;
   const n = dishName.toLowerCase().trim();
             if(n.includes("garden egg") || (n.includes("yam") && n.includes("egg"))) { return {

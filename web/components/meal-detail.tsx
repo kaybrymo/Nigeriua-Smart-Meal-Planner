@@ -86,7 +86,7 @@ export function MealDetail({ meal, onClose }: { meal: MealRef | null; onClose: (
   const base = effectiveServings(h?.adultCount ?? 2, h?.childrenCount ?? 2);
   const target = servings ?? base;
 
-  const guide = useMemo(() => (name ? getPreparationGuide(name, ingredients) : null), [name, ingredients]);
+  const guide = useMemo(() => (name ? getPreparationGuide(name, ingredients, !!cat?.isActive) : null), [name, ingredients, cat]);
   const scaled = useMemo(() => (guide ? scaleRecipe(guide, h?.adultCount ?? 2, h?.childrenCount ?? 2, target) : null), [guide, h, target]);
   const avoid = avoidFrom(state.preferences);
   const harmony = useMemo(() => (name ? safeHarmony(avoid, alignAccompaniments(name), catalog) : null), [name, avoid, catalog]);

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useApp } from "@/components/store";
 import { Empty, Field, Modal, PageHeader, Spinner, cx } from "@/components/ui";
 import { detailsFor, noteFor } from "@/lib/data/dish-details";
+import { dishRecipe } from "@/lib/data/dish-recipes";
 import { CUISINES } from "@/lib/data/seed";
 import { approvalCategories, readIngredients } from "@/lib/found-dishes";
 import { PERIODS, type FoundDish } from "@/lib/types";
@@ -40,6 +41,7 @@ export default function NewDishesPage() {
     // Filled in where we know the dish. The tick stays off: the administrator must check the ingredients.
     setForm({ id: d.id, name: d.name, cuisines: [], mealPeriods: [], category: "", ingredients: "", description: "", defaultProtein: "", defaultSwallow: "", ...detailsFor(d.name), complete: false });
   };
+  const recipe = form && dishRecipe(form.name);
   const approve = async () => {
     if (!form) return;
     const missing = !form.name.trim() ? "Give the dish a name." : !form.cuisines.length ? "Choose at least one cuisine." : !form.mealPeriods.length ? "Choose at least one meal time."
@@ -99,6 +101,15 @@ export default function NewDishesPage() {
               <Field label="Usual protein (optional)"><input className="input" value={form.defaultProtein} maxLength={100} onChange={(e) => set({ defaultProtein: e.target.value })} /></Field>
               <Field label="Description (optional)" hint="In your own words. Do not copy the article."><input className="input" value={form.description} maxLength={500} onChange={(e) => set({ description: e.target.value })} /></Field>
             </div>
+            {recipe && (
+              <details className="rounded-2xl bg-ivory px-4 py-3 text-sm">
+                <summary className="min-h-6 cursor-pointer font-semibold">See the recipe</summary>
+                <p className="mt-3 text-ink-mute">For 4 people. Preparation {recipe.prepTime}, cooking {recipe.cookTime}. If you rename the dish, this recipe is not shown.</p>
+                <ul className="mt-3 list-disc space-y-1 pl-5">{recipe.ingredients.map((x) => <li key={x}>{x}</li>)}</ul>
+                <ol className="mt-3 list-decimal space-y-2 pl-5">{recipe.steps.map((x) => <li key={x}>{x}</li>)}</ol>
+                <p className="mt-3 text-ink-soft">{recipe.chefTips}</p>
+              </details>
+            )}
             {problem && <p role="alert" className="text-sm font-medium text-danger">{problem}</p>}
           </div>
         )}
