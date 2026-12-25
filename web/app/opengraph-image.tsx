@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { LOGO } from "@/lib/logo";
 
 // The card X, WhatsApp and others show when someone shares a link to the site.
 export const alt = "Smart Meal Planner: Nigerian meals, planned for the week";
@@ -14,9 +15,10 @@ export default function OpenGraphImage() {
         background: "radial-gradient(circle at 10% 0%, rgba(200,238,85,0.32), transparent 45%), radial-gradient(circle at 100% 100%, rgba(200,238,85,0.18), transparent 50%)", backgroundColor: "#1a3d2a" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
           <svg width="76" height="76" viewBox="0 0 64 64">
-            <rect width="64" height="64" rx="20" fill="#c8ee55" />
-            <circle cx="32" cy="34" r="16" fill="none" stroke="#1f4a33" strokeWidth="4" />
-            <circle cx="32" cy="34" r="7" fill="#1f4a33" />
+            <rect width="64" height="64" rx="20" fill={LOGO.greenOnDark} />
+            <path fill={LOGO.cream} d={LOGO.food} />
+            <path fill={LOGO.lime} fillRule="evenodd" d={LOGO.bowl} />
+            <path fill={LOGO.lime} d={LOGO.foot} />
           </svg>
           <div style={{ display: "flex", flexDirection: "column" }}>
             <span style={{ fontSize: 34, fontWeight: 700 }}>Smart Meal Planner</span>

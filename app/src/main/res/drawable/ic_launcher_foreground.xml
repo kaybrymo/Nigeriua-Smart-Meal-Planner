@@ -1,62 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bowl from web/lib/logo.ts. The pattern is cut out, so the one-colour (themed) icon shows it too. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Steam Curls -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFECB3"
-        android:strokeWidth="2.5"
-        android:strokeLineCap="round"
-        android:pathData="M44,35 C42,30 46,26 44,21" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3"
-        android:strokeLineCap="round"
-        android:pathData="M54,34 C51,28 57,24 54,18" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFECB3"
-        android:strokeWidth="2.5"
-        android:strokeLineCap="round"
-        android:pathData="M64,35 C62,30 66,26 64,21" />
-
-    <!-- Pot Rim & Lid Handle -->
-    <path
-        android:fillColor="#FFD54F"
-        android:pathData="M51,36 h6 a2,2 0 0,1 2,2 v2 h-10 v-2 a2,2 0 0,1 2,-2 z" />
-    <path
-        android:fillColor="#FFF8E1"
-        android:pathData="M33,42 h42 a2,2 0 0,1 2,2 v3 a2,2 0 0,1 -2,2 h-42 a2,2 0 0,1 -2,-2 v-3 a2,2 0 0,1 2,-2 z" />
-
-    <!-- Cooking Pot Body -->
-    <path
-        android:fillColor="#FFE082"
-        android:pathData="M34,49 h40 c0,0 2,24 -20,24 c-22,0 -20,-24 -20,-24 z" />
-    
-    <!-- Pot Handles -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFF8E1"
-        android:strokeWidth="2.8"
-        android:strokeLineCap="round"
-        android:pathData="M31,48 C26,50 26,56 31,58" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFF8E1"
-        android:strokeWidth="2.8"
-        android:strokeLineCap="round"
-        android:pathData="M77,48 C82,50 82,56 77,58" />
-
-    <!-- Base Stand -->
-    <path
-        android:fillColor="#FFCA28"
-        android:pathData="M44,73 h20 a2,2 0 0,1 2,2 v2 a1,1 0 0,1 -1,1 h-22 a1,1 0 0,1 -1,-1 v-2 a2,2 0 0,1 2,-2 z" />
-
-    <!-- Decorative warm food sparkle / heart indicator -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,54 L55.5,58.5 L60,60 L55.5,61.5 L54,66 L52.5,61.5 L48,60 L52.5,58.5 Z" />
+    <group
+        android:scaleX="1.2"
+        android:scaleY="1.2"
+        android:translateX="15.6"
+        android:translateY="13.8">
+        <path
+            android:fillColor="#F2F1EA"
+            android:pathData="M17 26.5a15 13.5 0 0 1 30 0z" />
+        <path
+            android:fillColor="#C8EE55"
+            android:fillType="evenOdd"
+            android:pathData="M10.5 29h43a21.5 21.5 0 0 1-43 0zM11.5 32.5h8.2l-4.1 5.6zM19.7 32.5h8.2l-4.1 5.6zM27.9 32.5h8.2l-4.1 5.6zM36.1 32.5h8.2l-4.1 5.6zM44.3 32.5h8.2l-4.1 5.6zM23.8 38.8l3.3 3.7-3.3 3.7-3.3-3.7zM32 38.8l3.3 3.7-3.3 3.7-3.3-3.7zM40.2 38.8l3.3 3.7-3.3 3.7-3.3-3.7z" />
+        <path
+            android:fillColor="#C8EE55"
+            android:pathData="M25 48.5h14v3a2.5 2.5 0 0 1-2.5 2.5h-9a2.5 2.5 0 0 1-2.5-2.5z" />
+    </group>
 </vector>
