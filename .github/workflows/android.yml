@@ -20,6 +20,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
     steps:
       - uses: actions/checkout@v4
 
@@ -72,3 +76,32 @@ jobs:
           name: smart-meal-planner-android
           path: out/
           retention-days: 30
+
+  # Puts the signed APK at one fixed public link, so a phone can download it
+  # without a GitHub sign-in or a zip file:
+  # https://github.com/<owner>/<repo>/releases/download/android/smart-meal-planner.apk
+  publish:
+    needs: build
+    if: needs.build.outputs.signed == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: smart-meal-planner-android
+          path: out
+
+      - name: Update the download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          NOTES="Tap smart-meal-planner.apk below to download the Android app. If the phone says App not installed, uninstall the old app first. Build ${{ github.run_number }}."
+          if gh release view android >/dev/null 2>&1; then
+            gh release edit android --notes "$NOTES"
+          else
+            gh release create android --target "$GITHUB_SHA" --title "Android app" --notes "$NOTES"
+          fi
+          gh release upload android out/smart-meal-planner.apk --clobber
