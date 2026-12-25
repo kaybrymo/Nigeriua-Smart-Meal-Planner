@@ -31,7 +31,8 @@ again from **Take the tour** in the menu. Each step points to the element with t
 name, other names and a source link are stored, in their own table (`found_dishes`) that no plan or user screen reads.
 A dish joins the menu when an administrator approves it with a cuisine, meal times and a complete ingredient list. The
 search only runs when the button is pressed, at most once a minute, and needs no key.
-The review form is filled in from `lib/data/dish-details.ts` for the dishes we know. Those details are written for this
+The review form is filled in from `lib/data/dish-details.ts` for the dishes we know, with recipes in
+`lib/data/dish-recipes.ts` that stay hidden until the dish is approved. Those details are written for this
 app, and the administrator must still confirm the ingredient list.
 
 ## Tests

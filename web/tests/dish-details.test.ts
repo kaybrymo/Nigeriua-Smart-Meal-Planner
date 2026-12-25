@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { avoidOf, mealConflicts } from "../lib/avoid";
+import { avoidOf, FOOD_GROUPS, foundIn, mealConflicts } from "../lib/avoid";
 import { DISH_DETAILS, DISH_NOTES, detailsFor, noteFor } from "../lib/data/dish-details";
+import { dishRecipe } from "../lib/data/dish-recipes";
 import { CUISINES } from "../lib/data/seed";
+import { GENERAL_METHOD, getPreparationGuide } from "../lib/engine/harmonizer";
 import { approvalCategories, dishKey, readIngredients } from "../lib/found-dishes";
 import { PERIODS } from "../lib/types";
 import { cat } from "./household";
@@ -44,4 +46,26 @@ test("households that avoid a food are protected from the filled-in dishes", () 
     Groundnut: ["Kilishi", "Suya", "Kuli-kuli", "Miyar zogale", "Pate acha", "Dambun shinkafa", "Gurasa"], Milk: ["Chin chin", "Sinasir", "Warankasi", "Alkaki"],
     Egg: ["Chin chin", "Shawarma"], Fish: ["Ofe Owerri", "Editan", "Concoction rice"], Crayfish: ["Ofe achi", "Ukpo Ogede", "Snail pepper soup"], Beans: ["Frejon", "Akidi"],
   })) for (const n of names) assert.ok(blocked(food, n), `${food}: ${n}`);
+});
+
+test("every filled-in dish has its own recipe, which can be scaled and uses nothing the ingredient list hides", () => {
+  for (const [key, d] of Object.entries(DISH_DETAILS)) {
+    const g = getPreparationGuide(key);
+    assert.notEqual(g.category, GENERAL_METHOD, key);
+    if (key !== "suya") assert.equal(dishKey(g.dishName), key);
+    assert.ok(g.steps.length >= 4, key);
+    if (dishRecipe(key)) for (const i of g.ingredients) assert.match(i, /^\d/, `${key}: "${i}" cannot be scaled`);
+    for (const f of [...FOOD_GROUPS.map((x) => x.label), "Onions", "Tomatoes", "Garlic", "Ginger", "Palm oil", "Sugar"]) {
+      const avoid = avoidOf([f]);
+      const inRecipe = foundIn(avoid, g.ingredients.join(", ")).length;
+      if (inRecipe) assert.ok(foundIn(avoid, d.ingredients).length, `${key}: ${f} is only in the recipe`);
+      // "Flour", "toast" and "roll" on their own read as wheat, but here they are any flour and two things to do.
+      if (dishRecipe(key) && foundIn(avoid, g.steps.join(" ").replace(/flour|toast|roll/gi, "")).length) assert.ok(inRecipe, `${key}: ${f} is only in the steps`);
+    }
+  }
+});
+
+test("a recipe for a dish that is not on the menu is not shown", () => {
+  assert.equal(getPreparationGuide("Chin chin", "", false).category, GENERAL_METHOD);
+  assert.equal(getPreparationGuide("Chin chin").dishName, "Chin chin");
 });
