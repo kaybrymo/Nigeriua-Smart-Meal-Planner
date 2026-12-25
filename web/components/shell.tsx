@@ -1,10 +1,12 @@
 "use client";
-import { ClipboardCheck, Globe, CloudOff, RefreshCw, Search, Sparkles, Bell, BookOpen, CalendarDays, ChefHat, History, Home, LogOut, Menu, Refrigerator, Settings2, ShieldCheck, ShoppingBasket, Store, Truck, Tv, UserRound, X } from "lucide-react";
+import { ClipboardCheck, Globe, CloudOff, Compass, RefreshCw, Search, Sparkles, Bell, BookOpen, CalendarDays, ChefHat, History, Home, LogOut, Menu, Refrigerator, Settings2, ShieldCheck, ShoppingBasket, Store, Truck, Tv, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { logoutAction } from "@/app/(auth)/actions";
+import { startTour } from "@/lib/install";
 import { forgetEverything } from "@/lib/offline";
+import { AppTour } from "./app-tour";
 import { CookAlertWatcher } from "./cook-alerts";
 import { FoodSearchWindow, openFoodSearch } from "./food-search-open";
 import { useApp } from "./store";
@@ -38,7 +40,7 @@ const MOBILE_RIGHT: Item[] = [{ href: "/plan", label: "Plan", icon: CalendarDays
 function NavLink({ item, active, badge, onClick }: { item: Item; active: boolean; badge?: number; onClick?: () => void }) {
   const Icon = item.icon;
   return (
-    <Link href={item.href} onClick={onClick} aria-current={active ? "page" : undefined}
+    <Link href={item.href} onClick={onClick} data-tour={item.href === "/profile" ? "more" : item.href} aria-current={active ? "page" : undefined}
       className={cx("group flex items-center gap-3 rounded-full px-4 py-2.5 text-sm font-semibold transition",
         active ? "bg-palm-600 text-white" : "text-ink-soft hover:bg-sand hover:text-ink")}>
       <Icon size={18} className={active ? "text-lime-400" : "text-ink-mute group-hover:text-palm-600"} />
@@ -71,6 +73,9 @@ function NavBody({ onNavigate }: { onNavigate?: () => void }) {
         { href: "/profile", label: "Profile & preferences", icon: UserRound },
         ...(state.user.role === "admin" ? [{ href: "/admin", label: "Admin", icon: ShieldCheck }, { href: "/admin/dishes", label: "Dish check", icon: ClipboardCheck }, { href: "/admin/new-dishes", label: "New dishes", icon: Globe }, { href: "/admin/config", label: "System status", icon: Settings2 }] : []),
       ], { "/notifications": unread })}
+      <button type="button" onClick={() => { onNavigate?.(); startTour(); }} className="-mt-5 flex items-center gap-3 rounded-full px-4 py-2.5 text-left text-sm font-semibold text-ink-soft transition hover:bg-sand hover:text-ink">
+        <Compass size={18} className="text-ink-mute" /> Take the tour
+      </button>
     </nav>
   );
 }
@@ -122,7 +127,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const tab = ({ href, label, icon: Icon }: Item) => {
     const active = pathname === href;
     return (
-      <Link key={href} href={href} aria-current={active ? "page" : undefined} aria-label={label}
+      <Link key={href} href={href} data-tour={href} aria-current={active ? "page" : undefined} aria-label={label}
         className={cx("flex h-11 items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold transition", active ? "bg-palm-600 px-4 text-white" : "w-11 text-ink-soft hover:bg-sand")}>
         <Icon size={19} className={active ? "text-lime-400" : ""} />{active && label}
       </Link>
@@ -134,7 +139,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <aside className="glass no-print fixed inset-y-3 left-3 z-30 hidden w-[260px] flex-col overflow-hidden rounded-[30px] shadow-card lg:flex">
         <div className="px-5 pb-1 pt-5"><Link href="/home"><Logo /></Link></div>
         <div className="px-3 pt-3">
-          <button onClick={() => openFoodSearch()} className="flex w-full items-center gap-2.5 rounded-2xl bg-surface/60 px-3 py-2.5 text-left text-sm text-ink-mute transition hover:bg-surface/90">
+          <button onClick={() => openFoodSearch()} data-tour="search" className="flex w-full items-center gap-2.5 rounded-2xl bg-surface/60 px-3 py-2.5 text-left text-sm text-ink-mute transition hover:bg-surface/90">
             <Search size={16} className="shrink-0 text-palm-600" /><span className="flex-1">How do I cook…</span>
             <kbd className="rounded-md border border-line bg-surface px-1.5 text-[11px] font-semibold">/</kbd>
           </button>
@@ -149,8 +154,8 @@ export function Shell({ children }: { children: ReactNode }) {
           <span className="min-w-0 leading-tight"><span className="block truncate text-sm font-semibold">{state.household?.name ?? state.user.name}</span><span className="block truncate text-[11px] text-ink-mute">Smart Meal Planner</span></span>
         </Link>
         <div className="flex shrink-0 items-center gap-2">
-        <button onClick={() => openFoodSearch()} className="grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label="Search how to cook a food"><Search size={18} /></button>
-        <button onClick={() => setOpen(true)} className="relative grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label={`Open menu${unread ? `, ${unread} unread notifications` : ""}`}>
+        <button onClick={() => openFoodSearch()} data-tour="search" className="grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label="Search how to cook a food"><Search size={18} /></button>
+        <button onClick={() => setOpen(true)} data-tour="more" className="relative grid h-11 w-11 place-items-center rounded-full glass text-ink shadow-card" aria-label={`Open menu${unread ? `, ${unread} unread notifications` : ""}`}>
           <Menu size={18} />
           {!!unread && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-suya-600 ring-2 ring-surface" />}
         </button>
@@ -171,12 +176,12 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <main className="mx-auto w-full min-w-0 max-w-[1180px] overflow-x-clip px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-14 lg:pt-10"><OfflineBar /><CookAlertWatcher /><FoodSearchWindow />{marketOff ? null : children}</main>
+      <main className="mx-auto w-full min-w-0 max-w-[1180px] overflow-x-clip px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-14 lg:pt-10"><OfflineBar /><CookAlertWatcher /><FoodSearchWindow /><AppTour />{marketOff ? null : children}</main>
 
       <nav className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden" aria-label="Quick">
         <div className="glass-strong pointer-events-auto flex w-full max-w-[380px] items-center justify-between rounded-full p-1.5 shadow-pop">
           {MOBILE_LEFT.map(tab)}
-          <Link href="/pantry" aria-current={pathname === "/pantry" ? "page" : undefined} aria-label="My kitchen and AI chef"
+          <Link href="/pantry" data-tour="/pantry" aria-current={pathname === "/pantry" ? "page" : undefined} aria-label="My kitchen and AI chef"
             className={cx("grid h-12 w-12 shrink-0 place-items-center rounded-full transition", pathname === "/pantry" ? "bg-lime-400 text-palm-900" : "bg-palm-700 text-lime-400 hover:bg-palm-800")}><Sparkles size={20} /></Link>
           {MOBILE_RIGHT.map(tab)}
         </div>

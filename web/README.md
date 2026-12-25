@@ -24,6 +24,9 @@ Administrators have a **Dish check** page (`/admin/dishes`) that lists every act
 ingredients. "Stock everything (testing)" puts every catalogue ingredient in your own kitchen; "Undo test stock" takes
 only those items out again.
 
+**App tour** (`components/app-tour.tsx`) opens by itself the first time the installed app reaches Today, once per phone, and
+again from **Take the tour** in the menu. Each step points to the element with the matching `data-tour`.
+
 **New dishes** (`/admin/new-dishes`) looks up Nigerian dishes through the public Wikipedia and Wikidata APIs. Only the
 name, other names and a source link are stored, in their own table (`found_dishes`) that no plan or user screen reads.
 A dish joins the menu when an administrator approves it with a cuisine, meal times and a complete ingredient list. The

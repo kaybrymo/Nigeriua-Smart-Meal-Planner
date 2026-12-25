@@ -18,3 +18,13 @@ const ALERTS_ASKED_KEY = "smp_alerts_asked";
 export const alertsAsked = (): boolean => { try { return localStorage.getItem(ALERTS_ASKED_KEY) === "1"; } catch { return true; } };
 export const setAlertsAsked = (): void => { try { localStorage.setItem(ALERTS_ASKED_KEY, "1"); } catch { /* private mode: never asked by itself */ } };
 export const closeGuide = (): void => { try { localStorage.setItem(DISMISSED_KEY, "1"); } catch { /* private mode: closed until the page reloads */ } };
+// The tour that opens by itself the first time the installed app is used. Once per phone; the menu can start it again.
+const TOUR_SEEN_KEY = "smp_tour_seen";
+export const TOUR_START = "smp:tour-start", TOUR_DONE = "smp:tour-done";
+const tourSeen = (): boolean => { try { return localStorage.getItem(TOUR_SEEN_KEY) === "1"; } catch { return true; } };
+export const tourDue = (): boolean => isInstalled() && !tourSeen();
+export const finishTour = (): void => {
+  try { localStorage.setItem(TOUR_SEEN_KEY, "1"); } catch { /* private mode: never opened by itself */ }
+  window.dispatchEvent(new Event(TOUR_DONE));
+};
+export const startTour = (): void => { window.dispatchEvent(new Event(TOUR_START)); };

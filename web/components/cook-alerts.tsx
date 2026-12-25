@@ -2,7 +2,7 @@
 import { BellRing, BellOff, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ALERT_PERIODS, alertMessage, alertTag, DEFAULT_ALERT_TIMES, duePeriods, localNow, PERIOD_WORD, type AlertTimes } from "@/lib/cook-alerts";
-import { alertsAsked, isInstalled, isIPhoneOrIPad, setAlertsAsked } from "@/lib/install";
+import { alertsAsked, isInstalled, isIPhoneOrIPad, setAlertsAsked, TOUR_DONE, tourDue } from "@/lib/install";
 import { useApp } from "./store";
 import { cx, Field, Modal, Spinner } from "./ui";
 
@@ -70,12 +70,19 @@ export function CookAlertsOffer() {
   const { pushKey, times } = state.cookAlerts;
   const [open, setOpen] = useState(false);
   const [working, setWorking] = useState(false);
+  const [tourOver, setTourOver] = useState(false);
   useEffect(() => {
     if (!online || alertsAsked() || mustInstallFirst()) return;
+    // One thing at a time: on a new phone the tour goes first.
+    if (tourDue()) {
+      const next = () => setTourOver(true);
+      window.addEventListener(TOUR_DONE, next);
+      return () => window.removeEventListener(TOUR_DONE, next);
+    }
     let gone = false;
     void permission().then((p) => { if (!gone && p === "default") setOpen(true); });
     return () => { gone = true; };
-  }, [online]);
+  }, [online, tourOver]);
   const close = () => { setAlertsAsked(); setOpen(false); };
   const turnOn = async () => {
     setWorking(true);
