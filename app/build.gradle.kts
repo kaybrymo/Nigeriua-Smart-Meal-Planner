@@ -18,7 +18,8 @@ android {
   compileSdk = 36
 
   defaultConfig {
-    applicationId = "com.aistudio.nigerianmealplanner.hxqkvd"
+    // New ID (Dec 2026): installs beside old copies that were signed with another key.
+    applicationId = "com.smartmealplanner.nigeria"
     minSdk = 24
     targetSdk = 36
     versionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "2").toInt()
