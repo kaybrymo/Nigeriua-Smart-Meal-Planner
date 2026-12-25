@@ -35,6 +35,10 @@ android {
         storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
         keyAlias = System.getenv("ANDROID_KEY_ALIAS")
         keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        // Same key, every signature format, so older and stricter phone installers accept it too.
+        enableV1Signing = true
+        enableV2Signing = true
+        enableV3Signing = true
       }
     }
   }
@@ -44,6 +48,12 @@ android {
       isMinifyEnabled = false
       if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
     }
+  }
+
+  // Leave Google's encrypted dependency list out of the APK that people download directly.
+  dependenciesInfo {
+    includeInApk = false
+    includeInBundle = true
   }
 
   compileOptions {
